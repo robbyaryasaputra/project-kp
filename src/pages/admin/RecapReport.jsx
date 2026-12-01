@@ -490,7 +490,13 @@ export default function RecapReport() {
 
   const getGenderLabel = (g) => (g === 1 ? "L" : "P");
   const getPisatLabel = (p) =>
-    ({ 1: "Peserta", 2: "Suami", 3: "Istri", 4: "Anak" }[p] || "-");
+    ({
+      1: "Peserta",
+      2: "Suami",
+      3: "Istri",
+      4: "Anak",
+      5: "Keluarga Lainnya",
+    }[p] || "-");
 
   const filteredData = data.filter((a) => {
     if (monthFilter !== "all") {
@@ -944,6 +950,7 @@ export default function RecapReport() {
                   <option value="2">2 - Suami</option>
                   <option value="3">3 - Istri</option>
                   <option value="4">4 - Anak</option>
+                  <option value="5">5 - Keluarga Lainnya</option>
                 </Select>
               </div>
               <div className="space-y-1.5">
@@ -970,8 +977,10 @@ export default function RecapReport() {
                 >
                   <option value="0">Tidak Diketahui</option>
                   <option value="1">Belum Kawin</option>
-                  <option value="2">Kawin</option>
-                  <option value="3">Cerai</option>
+                  <option value="2">Kawin Tercatat</option>
+                  <option value="3">Kawin Belum Tercatat</option>
+                  <option value="4">Cerai Hidup</option>
+                  <option value="5">Cerai Mati</option>
                 </Select>
               </div>
             </div>
@@ -1264,6 +1273,7 @@ export default function RecapReport() {
                   <option value="2">2 - Suami</option>
                   <option value="3">3 - Istri</option>
                   <option value="4">4 - Anak</option>
+                  <option value="5">5 - Keluarga Lainnya</option>
                 </Select>
               </div>
               <div className="space-y-1.5">
@@ -1290,8 +1300,10 @@ export default function RecapReport() {
                 >
                   <option value="0">Tidak Diketahui</option>
                   <option value="1">Belum Kawin</option>
-                  <option value="2">Kawin</option>
-                  <option value="3">Cerai</option>
+                  <option value="2">Kawin Tercatat</option>
+                  <option value="3">Kawin Belum Tercatat</option>
+                  <option value="4">Cerai Hidup</option>
+                  <option value="5">Cerai Mati</option>
                 </Select>
               </div>
             </div>

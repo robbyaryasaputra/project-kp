@@ -68,13 +68,27 @@ function getGenderLabel(g) {
 
 function getMaritalLabel(m) {
   return (
-    { 0: "Tidak Diketahui", 1: "Belum Kawin", 2: "Kawin", 3: "Cerai" }[m] ||
-    "-"
+    {
+      0: "Tidak Diketahui",
+      1: "Belum Kawin",
+      2: "Kawin Tercatat",
+      3: "Kawin Belum Tercatat",
+      4: "Cerai Hidup",
+      5: "Cerai Mati",
+    }[m] || "-"
   );
 }
 
 function getPisatLabel(p) {
-  return { 1: "Peserta", 2: "Suami", 3: "Istri", 4: "Anak" }[p] || "-";
+  return (
+    {
+      1: "Peserta",
+      2: "Suami",
+      3: "Istri",
+      4: "Anak",
+      5: "Keluarga Lainnya",
+    }[p] || "-"
+  );
 }
 
 function CopyButton({ value, label }) {

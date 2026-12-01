@@ -71,7 +71,10 @@ export default function StatusCheck() {
   };
 
   const handleDownloadPDF = async () => {
-    if (!result || result.status === "rejected") return;
+    if (!result || result.status !== "approved") {
+      toast.error("Bukti pendaftaran hanya dapat diunduh setelah pendaftaran disetujui.");
+      return;
+    }
     try {
       // Fetch total applicants count for "Usulan" field
       const { count } = await supabase
@@ -118,10 +121,22 @@ export default function StatusCheck() {
 
   const getGenderLabel = (g) => (g === 1 ? "Laki-laki" : "Perempuan");
   const getMaritalLabel = (m) =>
-  ({ 0: "Tidak Diketahui", 1: "Belum Kawin", 2: "Kawin", 3: "Cerai" }[m] ||
-    "-");
+    ({
+      0: "Tidak Diketahui",
+      1: "Belum Kawin",
+      2: "Kawin Tercatat",
+      3: "Kawin Belum Tercatat",
+      4: "Cerai Hidup",
+      5: "Cerai Mati",
+    }[m] || "-");
   const getPisatLabel = (p) =>
-    ({ 1: "Peserta", 2: "Suami", 3: "Istri", 4: "Anak" }[p] || "-");
+    ({
+      1: "Peserta",
+      2: "Suami",
+      3: "Istri",
+      4: "Anak",
+      5: "Keluarga Lainnya",
+    }[p] || "-");
 
   return (
     <div className="max-w-3xl mx-auto px-4 sm:px-6 py-8 sm:py-12 animate-fade-in">
@@ -234,16 +249,21 @@ export default function StatusCheck() {
                           </div>
                         )}
 
-                      {/* Download Bukti Pendaftaran — hidden when rejected */}
-                      {result.status !== "rejected" && (
+                      {/* Download Bukti Pendaftaran — hanya tersedia jika sudah disetujui (ACC) */}
+                      {result.status === "approved" && (
                         <Button
                           className="mt-4"
-                          variant={result.status === "approved" ? "success" : "outline"}
+                          variant="success"
                           onClick={handleDownloadPDF}
                         >
                           <Download className="w-4 h-4" />
                           Download Bukti Pendaftaran
                         </Button>
+                      )}
+                      {result.status === "pending" && (
+                        <p className="mt-3 text-xs font-medium text-amber-700">
+                          Bukti pendaftaran (PDF) akan tersedia setelah pengajuan disetujui petugas.
+                        </p>
                       )}
                     </div>
                   </div>

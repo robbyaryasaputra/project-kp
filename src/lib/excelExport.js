@@ -305,8 +305,10 @@ function getMaritalStatusLabel(code) {
   const labels = {
     0: "TIDAK DIKETAHUI",
     1: "BELUM KAWIN",
-    2: "KAWIN",
-    3: "CERAI",
+    2: "KAWIN TERCATAT",
+    3: "KAWIN BELUM TERCATAT",
+    4: "CERAI HIDUP",
+    5: "CERAI MATI",
   };
   return labels[code] || "TIDAK DIKETAHUI";
 }

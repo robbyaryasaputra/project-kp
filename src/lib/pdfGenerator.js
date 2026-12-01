@@ -52,6 +52,9 @@ function fmtDate(isoStr) {
  * @param {number} totalApplicants
  */
 export function generateApprovalPDF(applicant, totalApplicants = 1) {
+  if (!applicant || applicant.status !== "approved") {
+    return;
+  }
   const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
 
   const pageW = 210;

@@ -339,7 +339,17 @@ export default function Register() {
       });
     } catch (err) {
       console.error(err);
-      toast.error("Gagal mengirim pendaftaran: " + (err.message || "Terjadi kesalahan"));
+      const msg = err.message || "";
+      if (
+        msg.includes("applicants_pisat_code_check") ||
+        msg.includes("applicants_marital_status_check")
+      ) {
+        toast.error(
+          "Opsi PISAT / Status Perkawinan melebihi batas constraint database. Jalankan SQL di supabase/update_constraints.sql pada Supabase SQL Editor.",
+        );
+      } else {
+        toast.error("Gagal mengirim pendaftaran: " + (msg || "Terjadi kesalahan"));
+      }
     } finally {
       setLoading(false);
     }
@@ -775,7 +785,7 @@ export default function Register() {
                 <option value="2">2 - Suami</option>
                 <option value="3">3 - Istri</option>
                 <option value="4">4 - Anak</option>
-                <option value="5">5 - keluarga lainya</option>
+                <option value="5">5 - Keluarga Lainnya</option>
               </Select>
               {errors.pisat_code && (
                 <p className="text-xs text-red-500">{errors.pisat_code}</p>
