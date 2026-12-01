@@ -520,18 +520,21 @@ export default function Register() {
                 {existingApplicants.map((a) => (
                   <div
                     key={a.id}
-                    className="flex items-center justify-between bg-white rounded-xl px-3.5 py-2.5 border border-emerald-100 shadow-xs"
+                    className="flex items-center justify-between gap-3 bg-white rounded-xl px-3.5 py-2.5 border border-emerald-100 shadow-xs"
                   >
-                    <div>
-                      <p className="text-sm font-semibold text-neutral-800">
+                    <div className="min-w-0 space-y-0.5">
+                      <p className="text-sm font-semibold text-neutral-800 truncate">
                         {a.full_name}
                       </p>
                       <p className="text-xs text-neutral-500 font-mono">
                         NIK: {a.nik} · Faskes: {a.facility_name || "-"}
                       </p>
+                      <p className="text-xs text-emerald-700 font-mono font-medium">
+                        No. Registrasi: {a.registration_code || "-"}
+                      </p>
                     </div>
                     <span
-                      className={`text-xs font-medium px-2.5 py-0.5 rounded-full ${a.status === "approved"
+                      className={`shrink-0 text-xs font-medium px-2.5 py-0.5 rounded-full ${a.status === "approved"
                           ? "bg-emerald-100 text-emerald-700"
                           : a.status === "rejected"
                             ? "bg-red-100 text-red-700"
