@@ -775,6 +775,7 @@ export default function Register() {
                 <option value="2">2 - Suami</option>
                 <option value="3">3 - Istri</option>
                 <option value="4">4 - Anak</option>
+                <option value="5">5 - keluarga lainya</option>
               </Select>
               {errors.pisat_code && (
                 <p className="text-xs text-red-500">{errors.pisat_code}</p>
@@ -842,10 +843,11 @@ export default function Register() {
                   className={errors.marital_status ? "border-red-400" : ""}
                 >
                   <option value="">Pilih</option>
-                  <option value="0">Tidak Diketahui</option>
                   <option value="1">Belum Kawin</option>
-                  <option value="2">Kawin</option>
-                  <option value="3">Cerai</option>
+                  <option value="2">Kawin Tercatat</option>
+                  <option value="3">Kawin Belum Tercatat</option>
+                  <option value="4">Cerai Hidup</option>
+                  <option value="5">Cerai Mati</option>
                 </Select>
                 {errors.marital_status && (
                   <p className="text-xs text-red-500">
