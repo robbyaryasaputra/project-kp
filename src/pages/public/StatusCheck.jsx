@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabaseClient";
 import { generateApprovalPDF } from "@/lib/pdfGenerator";
 import { toast } from "sonner";
@@ -11,7 +11,6 @@ import {
   CardContent,
   CardHeader,
   CardTitle,
-  CardDescription,
 } from "@/components/ui/card";
 import {
   Search,
@@ -20,19 +19,55 @@ import {
   CheckCircle2,
   XCircle,
   Download,
-  FileText,
   User,
-  MapPin,
-  CreditCard,
   AlertTriangle,
+  RotateCcw,
 } from "lucide-react";
 
+const STATUS_CHECK_STORAGE_KEY = "bpjs_status_check_draft";
+
+function loadSavedStatusCheck() {
+  try {
+    const raw = sessionStorage.getItem(STATUS_CHECK_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
 export default function StatusCheck() {
-  const [nik, setNik] = useState("");
-  const [code, setCode] = useState("");
+  const [savedInitial] = useState(loadSavedStatusCheck);
+  const [nik, setNik] = useState(savedInitial.nik || "");
+  const [code, setCode] = useState(savedInitial.code || "");
   const [loading, setLoading] = useState(false);
-  const [result, setResult] = useState(null);
-  const [notFound, setNotFound] = useState(false);
+  const [result, setResult] = useState(savedInitial.result || null);
+  const [notFound, setNotFound] = useState(Boolean(savedInitial.notFound));
+
+  // Simpan input dan hasil pencarian agar tidak ter-reset saat pindah halaman
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(
+        STATUS_CHECK_STORAGE_KEY,
+        JSON.stringify({ nik, code, result, notFound }),
+      );
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [nik, code, result, notFound]);
+
+  const handleReset = () => {
+    setNik("");
+    setCode("");
+    setResult(null);
+    setNotFound(false);
+    try {
+      sessionStorage.removeItem(STATUS_CHECK_STORAGE_KEY);
+    } catch {
+      // ignore storage errors
+    }
+  };
 
   const handleSearch = async (e) => {
     e.preventDefault();
@@ -164,7 +199,10 @@ export default function StatusCheck() {
                   inputMode="numeric"
                   placeholder="3201234567890001"
                   value={nik}
-                  onChange={(e) => setNik(e.target.value.replace(/\D/g, ""))}
+                  onChange={(e) => {
+                    setNik(e.target.value.replace(/\D/g, ""));
+                    if (notFound) setNotFound(false);
+                  }}
                   maxLength={16}
                 />
               </div>
@@ -174,23 +212,40 @@ export default function StatusCheck() {
                   id="search-code"
                   placeholder="BPJS-202609-12345"
                   value={code}
-                  onChange={(e) => setCode(e.target.value)}
+                  onChange={(e) => {
+                    setCode(e.target.value);
+                    if (notFound) setNotFound(false);
+                  }}
                 />
               </div>
             </div>
-            <Button type="submit" className="w-full" disabled={loading}>
-              {loading ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  Mencari...
-                </>
-              ) : (
-                <>
-                  <Search className="w-4 h-4" />
-                  Cek Status
-                </>
+            <div className="flex flex-col sm:flex-row gap-2.5">
+              <Button type="submit" className="flex-1" disabled={loading}>
+                {loading ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    Mencari...
+                  </>
+                ) : (
+                  <>
+                    <Search className="w-4 h-4" />
+                    Cek Status
+                  </>
+                )}
+              </Button>
+              {(nik || code || result || notFound) && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={handleReset}
+                  disabled={loading}
+                  className="sm:w-auto"
+                >
+                  <RotateCcw className="w-4 h-4" />
+                  Reset
+                </Button>
               )}
-            </Button>
+            </div>
           </form>
         </CardContent>
       </Card>
