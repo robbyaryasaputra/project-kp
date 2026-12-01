@@ -135,7 +135,7 @@ export default function Success() {
           </li>
           <li className="flex items-start gap-2">
             <span className="w-5 h-5 rounded-full bg-amber-200 text-amber-800 flex items-center justify-center text-xs font-bold shrink-0 mt-0.5">3</span>
-            <span>Cek status pendaftaran secara berkala dengan NIK dan kode pendaftaran</span>
+            <span>Cek status pendaftaran secara berkala cukup menggunakan NIK</span>
           </li>
           <li className="flex items-start gap-2">
             <span className="w-5 h-5 rounded-full bg-amber-200 text-amber-800 flex items-center justify-center text-xs font-bold shrink-0 mt-0.5">4</span>
