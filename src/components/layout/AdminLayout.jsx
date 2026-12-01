@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { Link, Navigate, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
   LayoutDashboard,
   FileSpreadsheet,
@@ -10,28 +10,20 @@ import {
   ArrowUpRight,
 } from "lucide-react";
 import { supabase } from "@/lib/supabaseClient";
+import { useAuth } from "@/context/AuthContext";
 import logoDinkes from "@/assets/logo-dinkes.jpg";
 
 export default function AdminLayout() {
   const location = useLocation();
   const navigate = useNavigate();
+  const { user, isAdmin, loading: authLoading, signOut } = useAuth();
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [user, setUser] = useState(null);
   const [pendingCount, setPendingCount] = useState(0);
 
-  // Cek sesi login admin
+  // Hitung jumlah pending secara realtime hanya untuk akun admin terverifikasi
   useEffect(() => {
-    supabase.auth.getUser().then(({ data }) => {
-      if (!data.user) {
-        navigate("/admin/login");
-      } else {
-        setUser(data.user);
-      }
-    });
-  }, [navigate]);
+    if (authLoading || !user || !isAdmin) return;
 
-  // Hitung jumlah pending secara realtime
-  useEffect(() => {
     const fetchPendingCount = async () => {
       try {
         const { count } = await supabase
@@ -58,10 +50,10 @@ export default function AdminLayout() {
     return () => {
       supabase.removeChannel(channel);
     };
-  }, []);
+  }, [authLoading, user, isAdmin]);
 
   const handleLogout = async () => {
-    await supabase.auth.signOut();
+    await signOut();
     navigate("/admin/login");
   };
 
@@ -84,12 +76,20 @@ export default function AdminLayout() {
     },
   ];
 
-  if (!user) {
+  if (authLoading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-neutral-900">
         <div className="w-8 h-8 border-3 border-emerald-400 border-t-transparent rounded-full animate-spin" />
       </div>
     );
+  }
+
+  if (!user) {
+    return <Navigate to="/admin/login" replace />;
+  }
+
+  if (!isAdmin) {
+    return <Navigate to="/admin/login" replace state={{ accessDenied: true }} />;
   }
 
   const currentNav = navLinks.find((l) => l.to === location.pathname);

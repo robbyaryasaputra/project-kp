@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { motion, useReducedMotion } from "framer-motion";
 import {
+  AlertCircle,
   ArrowLeft,
   ArrowRight,
   CheckCircle2,
@@ -16,6 +17,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/lib/supabaseClient";
+import { resolveUserRole } from "@/lib/authRole";
 import logoDinkes from "@/assets/logo-dinkes.jpg";
 import faskesBg from "@/assets/faskes-bg.jpg";
 import heroFamily from "@/assets/hero-family.jpg";
@@ -40,6 +42,7 @@ export default function AuthPage() {
     confirmPassword: "",
   });
   const [errors, setErrors] = useState({});
+  const [authError, setAuthError] = useState(null);
 
   const handleLogin = async (e) => {
     e.preventDefault();
@@ -52,18 +55,30 @@ export default function AuthPage() {
     }
 
     setLoading(true);
+    setAuthError(null);
     try {
-      const { error } = await supabase.auth.signInWithPassword({
+      const { data, error } = await supabase.auth.signInWithPassword({
         email: loginForm.email,
         password: loginForm.password,
       });
       if (error) throw error;
+
+      const { role } = await resolveUserRole(data.user);
+      if (role === "admin") {
+        await supabase.auth.signOut();
+        const msg =
+          "Akun ini berstatus Administrator, bukan akun publik. Silakan masuk melalui Login Admin.";
+        setAuthError({ message: msg, showAdminLink: true });
+        toast.error(msg);
+        return;
+      }
+
       toast.success("Berhasil masuk!");
       navigate(redirectTo);
     } catch (err) {
-      toast.error(
-        "Login gagal: " + (err.message || "Periksa email dan password"),
-      );
+      const msg = "Login gagal: " + (err.message || "Periksa email dan password");
+      setAuthError({ message: msg, showAdminLink: false });
+      toast.error(msg);
     } finally {
       setLoading(false);
     }
@@ -84,19 +99,31 @@ export default function AuthPage() {
     }
 
     setLoading(true);
+    setAuthError(null);
     try {
-      const { error } = await supabase.auth.signUp({
+      const { data, error } = await supabase.auth.signUp({
         email: registerForm.email,
         password: registerForm.password,
         options: {
-          data: { full_name: registerForm.full_name },
+          data: {
+            full_name: registerForm.full_name,
+            role: "public",
+          },
         },
       });
       if (error) throw error;
-      toast.success("Akun berhasil dibuat! Silakan cek email untuk verifikasi.");
-      navigate(redirectTo);
+
+      if (data?.session) {
+        toast.success("Akun publik berhasil dibuat dan masuk!");
+        navigate(redirectTo);
+      } else {
+        toast.success("Akun berhasil dibuat! Silakan cek email untuk verifikasi.");
+        changeTab("login");
+      }
     } catch (err) {
-      toast.error("Registrasi gagal: " + (err.message || "Terjadi kesalahan"));
+      const msg = "Registrasi gagal: " + (err.message || "Terjadi kesalahan");
+      setAuthError({ message: msg, showAdminLink: false });
+      toast.error(msg);
     } finally {
       setLoading(false);
     }
@@ -105,17 +132,20 @@ export default function AuthPage() {
   const changeTab = (nextTab) => {
     setTab(nextTab);
     setErrors({});
+    setAuthError(null);
     setShowPassword(false);
   };
 
   const updateLoginField = (field, value) => {
     setLoginForm((current) => ({ ...current, [field]: value }));
     if (errors[field]) setErrors((current) => ({ ...current, [field]: null }));
+    if (authError) setAuthError(null);
   };
 
   const updateRegisterField = (field, value) => {
     setRegisterForm((current) => ({ ...current, [field]: value }));
     if (errors[field]) setErrors((current) => ({ ...current, [field]: null }));
+    if (authError) setAuthError(null);
   };
 
   return (
@@ -256,6 +286,27 @@ export default function AuthPage() {
             </div>
 
             <div id="auth-panel">
+              {authError && (
+                <div
+                  role="alert"
+                  className="mb-5 flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 px-3.5 py-3 text-xs leading-5 text-red-700"
+                >
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" aria-hidden="true" />
+                  <div className="min-w-0 flex-1">
+                    <p className="font-medium">{authError.message}</p>
+                    {authError.showAdminLink && (
+                      <Link
+                        to="/admin/login"
+                        className="mt-1 inline-flex items-center gap-1 font-semibold text-red-800 underline underline-offset-2 hover:text-red-950"
+                      >
+                        Buka Login Admin
+                        <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                      </Link>
+                    )}
+                  </div>
+                </div>
+              )}
+
               {tab === "login" ? (
                 <form onSubmit={handleLogin} className="space-y-5">
                   <div className="space-y-2">

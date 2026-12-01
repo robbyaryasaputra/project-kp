@@ -4,6 +4,7 @@ import {
   FileText,
   Search,
   Home,
+  LayoutDashboard,
   LogIn,
   LogOut,
   Menu,
@@ -17,7 +18,7 @@ import logoDinkes from "@/assets/logo-dinkes.jpg";
 export default function PublicLayout() {
   const location = useLocation();
   const navigate = useNavigate();
-  const { user, loading, signOut } = useAuth();
+  const { user, isAdmin, loading, signOut } = useAuth();
   const reduceMotion = useReducedMotion();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
@@ -144,20 +145,36 @@ export default function PublicLayout() {
               {!loading && (
                 <>
                   {user ? (
-                    <div className="hidden items-center gap-1.5 rounded-full border border-white/15 bg-white/10 p-1 pl-2 sm:flex">
-                      <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-emerald-400 text-[10px] font-bold text-primary-950">
-                        {userInitial}
+                    <div className="hidden items-center gap-1.5 sm:flex">
+                      {isAdmin && (
+                        <Link
+                          to="/admin/dashboard"
+                          className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300/30 bg-emerald-400/15 px-3 py-1.5 text-xs font-semibold text-emerald-200 no-underline transition-colors hover:bg-emerald-400/25 hover:text-white"
+                        >
+                          <LayoutDashboard className="h-3.5 w-3.5" />
+                          <span>Dashboard</span>
+                        </Link>
+                      )}
+                      <div className="flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 p-1 pl-2">
+                        <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-emerald-400 text-[10px] font-bold text-primary-950">
+                          {userInitial}
+                        </div>
+                        <span className="max-w-[120px] truncate text-xs font-medium leading-none text-white/90">
+                          {displayName}
+                        </span>
+                        {isAdmin && (
+                          <span className="rounded-full bg-amber-400/20 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-200">
+                            Admin
+                          </span>
+                        )}
+                        <button
+                          onClick={handleSignOut}
+                          title="Keluar"
+                          className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full text-white/60 transition-colors hover:bg-white/10 hover:text-white"
+                        >
+                          <LogOut className="w-3.5 h-3.5" />
+                        </button>
                       </div>
-                      <span className="max-w-[120px] truncate text-xs font-medium leading-none text-white/90">
-                        {displayName}
-                      </span>
-                      <button
-                        onClick={handleSignOut}
-                        title="Keluar"
-                        className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full text-white/60 transition-colors hover:bg-white/10 hover:text-white"
-                      >
-                        <LogOut className="w-3.5 h-3.5" />
-                      </button>
                     </div>
                   ) : (
                     <Link
@@ -229,30 +246,49 @@ export default function PublicLayout() {
               {/* Mobile Auth info / Action */}
               <div className="border-t border-white/10 pt-3">
                 {user ? (
-                  <div className="flex items-center justify-between rounded-xl border border-white/10 bg-white/5 p-2.5">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-emerald-400 text-xs font-bold text-primary-950">
-                        {userInitial}
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between rounded-xl border border-white/10 bg-white/5 p-2.5">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-emerald-400 text-xs font-bold text-primary-950">
+                          {userInitial}
+                        </div>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <p className="truncate text-xs font-semibold text-white">
+                              {displayName}
+                            </p>
+                            {isAdmin && (
+                              <span className="rounded-full bg-amber-400/20 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-amber-200">
+                                Admin
+                              </span>
+                            )}
+                          </div>
+                          <p className="truncate font-mono text-[10px] text-white/50">
+                            {user.email}
+                          </p>
+                        </div>
                       </div>
-                      <div className="min-w-0">
-                        <p className="truncate text-xs font-semibold text-white">
-                          {displayName}
-                        </p>
-                        <p className="truncate font-mono text-[10px] text-white/50">
-                          {user.email}
-                        </p>
-                      </div>
+                      <button
+                        onClick={() => {
+                          setMobileMenuOpen(false);
+                          handleSignOut();
+                        }}
+                        className="flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium text-red-300 transition-colors hover:bg-red-400/10 hover:text-red-200"
+                      >
+                        <LogOut className="w-3.5 h-3.5" />
+                        <span>Keluar</span>
+                      </button>
                     </div>
-                    <button
-                      onClick={() => {
-                        setMobileMenuOpen(false);
-                        handleSignOut();
-                      }}
-                      className="flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium text-red-300 transition-colors hover:bg-red-400/10 hover:text-red-200"
-                    >
-                      <LogOut className="w-3.5 h-3.5" />
-                      <span>Keluar</span>
-                    </button>
+                    {isAdmin && (
+                      <Link
+                        to="/admin/dashboard"
+                        onClick={() => setMobileMenuOpen(false)}
+                        className="flex w-full items-center justify-center gap-2 rounded-xl border border-emerald-300/30 bg-emerald-400/15 py-2 text-xs font-semibold text-emerald-200 no-underline transition-colors hover:bg-emerald-400/25"
+                      >
+                        <LayoutDashboard className="w-4 h-4" />
+                        <span>Buka Dashboard Admin</span>
+                      </Link>
+                    )}
                   </div>
                 ) : (
                   <Link

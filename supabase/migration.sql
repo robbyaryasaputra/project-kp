@@ -31,6 +31,7 @@ CREATE TABLE IF NOT EXISTS applicants (
   card_number TEXT,
   rejection_reason TEXT,
   notes TEXT,
+  user_id UUID REFERENCES auth.users(id) ON DELETE SET NULL,
   created_at TIMESTAMPTZ DEFAULT now()
 );
 
@@ -39,28 +40,90 @@ CREATE INDEX IF NOT EXISTS idx_applicants_nik ON applicants(nik);
 CREATE INDEX IF NOT EXISTS idx_applicants_registration_code ON applicants(registration_code);
 CREATE INDEX IF NOT EXISTS idx_applicants_status ON applicants(status);
 
--- 3. Enable Row Level Security
+-- 3. Tabel profiles untuk membedakan status/role akun ('public' vs 'admin')
+CREATE TABLE IF NOT EXISTS public.profiles (
+  id UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
+  email TEXT,
+  full_name TEXT,
+  role TEXT NOT NULL DEFAULT 'public' CHECK (role IN ('public', 'admin')),
+  created_at TIMESTAMPTZ DEFAULT now()
+);
+
+ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
+
+REVOKE ALL ON public.profiles FROM anon, authenticated;
+GRANT SELECT ON public.profiles TO authenticated;
+
+DROP POLICY IF EXISTS "Users can view own profile" ON public.profiles;
+CREATE POLICY "Users can view own profile" ON public.profiles
+  FOR SELECT
+  USING (auth.uid() = id);
+
+CREATE OR REPLACE FUNCTION public.handle_new_user()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  INSERT INTO public.profiles (id, email, full_name, role)
+  VALUES (
+    NEW.id,
+    NEW.email,
+    COALESCE(NEW.raw_user_meta_data->>'full_name', ''),
+    CASE
+      WHEN NEW.raw_app_meta_data->>'role' = 'admin' THEN 'admin'
+      ELSE 'public'
+    END
+  )
+  ON CONFLICT (id) DO NOTHING;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS on_auth_user_created ON auth.users;
+CREATE TRIGGER on_auth_user_created
+  AFTER INSERT ON auth.users
+  FOR EACH ROW
+  EXECUTE FUNCTION public.handle_new_user();
+
+CREATE OR REPLACE FUNCTION public.is_admin()
+RETURNS BOOLEAN
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT EXISTS (
+    SELECT 1
+    FROM public.profiles
+    WHERE id = auth.uid() AND role = 'admin'
+  )
+  OR COALESCE((auth.jwt() -> 'app_metadata' ->> 'role') = 'admin', false);
+$$;
+
+-- 4. Enable Row Level Security
 ALTER TABLE applicants ENABLE ROW LEVEL SECURITY;
 
--- 4. Policy: Allow anonymous INSERT (public registration)
+-- 5. Policy: Allow anonymous INSERT (public registration)
 CREATE POLICY "Allow public insert" ON applicants
   FOR INSERT
   WITH CHECK (true);
 
--- 5. Policy: Allow anonymous SELECT (public status check)
+-- 6. Policy: Allow anonymous SELECT (public status check)
 CREATE POLICY "Allow public select" ON applicants
   FOR SELECT
   USING (true);
 
--- 6. Policy: Allow authenticated UPDATE (admin verification)
-CREATE POLICY "Allow authenticated update" ON applicants
+-- 7. Policy: Allow admin UPDATE (admin verification)
+CREATE POLICY "Allow admin update" ON applicants
   FOR UPDATE
-  USING (auth.role() = 'authenticated');
+  USING (public.is_admin());
 
--- 7. Policy: Allow authenticated DELETE (admin management)
-CREATE POLICY "Allow authenticated delete" ON applicants
+-- 8. Policy: Allow admin DELETE (admin management)
+CREATE POLICY "Allow admin delete" ON applicants
   FOR DELETE
-  USING (auth.role() = 'authenticated');
+  USING (public.is_admin());
 
 -- ============================================================
 -- STORAGE BUCKET SETUP
@@ -86,13 +149,13 @@ CREATE POLICY "Allow public read" ON storage.objects
   FOR SELECT
   USING (bucket_id = 'applicant-documents');
 
--- Policy: Allow authenticated update to applicant-documents bucket
-CREATE POLICY "Allow authenticated update storage" ON storage.objects
+-- Policy: Allow admin update to applicant-documents bucket
+CREATE POLICY "Allow admin update storage" ON storage.objects
   FOR UPDATE
-  USING (auth.role() = 'authenticated');
+  USING (bucket_id = 'applicant-documents' AND public.is_admin());
 
--- Policy: Allow authenticated delete from applicant-documents bucket
-CREATE POLICY "Allow authenticated delete storage" ON storage.objects
+-- Policy: Allow admin delete from applicant-documents bucket
+CREATE POLICY "Allow admin delete storage" ON storage.objects
   FOR DELETE
-  USING (auth.role() = 'authenticated');
+  USING (bucket_id = 'applicant-documents' AND public.is_admin());
 

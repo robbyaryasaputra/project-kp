@@ -32,6 +32,29 @@ function ProtectedRoute({ children }) {
   return children;
 }
 
+/** Redirect to /admin/login unless authenticated with admin role */
+function AdminRoute({ children }) {
+  const { user, isAdmin, loading } = useAuth();
+
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-neutral-900">
+        <div className="w-8 h-8 border-4 border-emerald-400 border-t-transparent rounded-full animate-spin" />
+      </div>
+    );
+  }
+
+  if (!user) {
+    return <Navigate to="/admin/login" replace />;
+  }
+
+  if (!isAdmin) {
+    return <Navigate to="/admin/login" replace state={{ accessDenied: true }} />;
+  }
+
+  return children;
+}
+
 export default function App() {
   return (
     <Routes>
@@ -64,7 +87,13 @@ export default function App() {
       <Route path="/admin/login" element={<AdminLogin />} />
 
       {/* Admin Protected Routes */}
-      <Route element={<AdminLayout />}>
+      <Route
+        element={
+          <AdminRoute>
+            <AdminLayout />
+          </AdminRoute>
+        }
+      >
         <Route path="/admin/dashboard" element={<AdminDashboard />} />
         <Route
           path="/admin/verifikasi"
