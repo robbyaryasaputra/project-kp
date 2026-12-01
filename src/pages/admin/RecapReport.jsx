@@ -1,6 +1,11 @@
 import { useState, useEffect } from "react";
 import { supabase } from "@/lib/supabaseClient";
-import { exportToExcel } from "@/lib/excelExport";
+import {
+  exportToExcel,
+  getMonthKey,
+  formatMonthLabel,
+  buildMonthlyExcelFilename,
+} from "@/lib/excelExport";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -8,7 +13,13 @@ import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  CardDescription,
+} from "@/components/ui/card";
 import {
   Table,
   TableHeader,
@@ -41,7 +52,45 @@ import {
   CreditCard,
   Clock,
   XCircle,
+  CalendarDays,
+  History,
 } from "lucide-react";
+
+const HISTORY_STORAGE_KEY = "bpjs_excel_download_history";
+
+function loadDownloadHistory() {
+  try {
+    return JSON.parse(localStorage.getItem(HISTORY_STORAGE_KEY) || "{}");
+  } catch {
+    return {};
+  }
+}
+
+function formatCreatedDate(dateStr) {
+  if (!dateStr) return "-";
+  const d = new Date(dateStr);
+  if (Number.isNaN(d.getTime())) return "-";
+  return d.toLocaleDateString("id-ID", {
+    timeZone: "Asia/Jakarta",
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+function formatHistoryTimestamp(dateStr) {
+  if (!dateStr) return "";
+  const d = new Date(dateStr);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleString("id-ID", {
+    timeZone: "Asia/Jakarta",
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
 
 const INITIAL_FORM = {
   registration_code: "",
@@ -81,6 +130,8 @@ export default function RecapReport() {
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("approved"); // 'approved' | 'all' | 'pending' | 'rejected'
+  const [monthFilter, setMonthFilter] = useState("all"); // 'all' | 'YYYY-MM'
+  const [downloadHistory, setDownloadHistory] = useState(loadDownloadHistory);
   const [exporting, setExporting] = useState(false);
 
   // Modal States
@@ -137,10 +188,7 @@ export default function RecapReport() {
       toast.error("NIK harus 16 digit angka.");
       return;
     }
-    if (
-      !formData.family_card_number ||
-      formData.family_card_number.length !== 16
-    ) {
+    if (!formData.family_card_number || formData.family_card_number.length !== 16) {
       toast.error("Nomor Kartu Keluarga harus 16 digit.");
       return;
     }
@@ -148,8 +196,7 @@ export default function RecapReport() {
     setSaving(true);
     try {
       const payload = {
-        registration_code:
-          formData.registration_code || generateRegistrationCode(),
+        registration_code: formData.registration_code || generateRegistrationCode(),
         card_number: formData.card_number?.trim() || null,
         full_name: formData.full_name.trim(),
         nik: formData.nik.trim(),
@@ -182,12 +229,14 @@ export default function RecapReport() {
 
       toast.success("Data pendaftar baru berhasil ditambahkan!");
       setShowCreateModal(false);
+      const createdMonth = getMonthKey(created?.created_at || new Date());
+      if (monthFilter !== "all" && createdMonth && monthFilter !== createdMonth) {
+        setMonthFilter(createdMonth);
+      }
       fetchData();
     } catch (err) {
       console.error(err);
-      toast.error(
-        "Gagal menambahkan data: " + (err.message || "Terjadi kesalahan"),
-      );
+      toast.error("Gagal menambahkan data: " + (err.message || "Terjadi kesalahan"));
     } finally {
       setSaving(false);
     }
@@ -232,10 +281,7 @@ export default function RecapReport() {
       toast.error("NIK harus 16 digit angka.");
       return;
     }
-    if (
-      !formData.family_card_number ||
-      formData.family_card_number.length !== 16
-    ) {
+    if (!formData.family_card_number || formData.family_card_number.length !== 16) {
       toast.error("Nomor Kartu Keluarga harus 16 digit.");
       return;
     }
@@ -278,9 +324,7 @@ export default function RecapReport() {
       fetchData();
     } catch (err) {
       console.error(err);
-      toast.error(
-        "Gagal memperbarui data: " + (err.message || "Terjadi kesalahan"),
-      );
+      toast.error("Gagal memperbarui data: " + (err.message || "Terjadi kesalahan"));
     } finally {
       setSaving(false);
     }
@@ -303,32 +347,56 @@ export default function RecapReport() {
 
       if (error) throw error;
 
-      toast.success(
-        `Data pendaftar ${selectedItem.full_name} berhasil dihapus.`,
-      );
+      toast.success(`Data pendaftar ${selectedItem.full_name} berhasil dihapus.`);
       setShowDeleteModal(false);
       setSelectedItem(null);
       fetchData();
     } catch (err) {
       console.error(err);
-      toast.error(
-        "Gagal menghapus data: " + (err.message || "Terjadi kesalahan"),
-      );
+      toast.error("Gagal menghapus data: " + (err.message || "Terjadi kesalahan"));
     } finally {
       setDeleting(false);
     }
   };
 
-  /* ── EXPORT EXCEL ── */
-  const handleExport = () => {
-    if (filteredData.length === 0) {
+  /* ── EXPORT EXCEL (PER BULAN / TERFILTER) ── */
+  const handleExportMonth = (
+    targetMonthKey,
+    itemsToExport,
+    { recordHistory = true } = {},
+  ) => {
+    if (!itemsToExport || itemsToExport.length === 0) {
       toast.error("Tidak ada data untuk di-export.");
       return;
     }
     setExporting(true);
     try {
-      exportToExcel(filteredData);
-      toast.success("File Excel berhasil di-download!");
+      const fileName = exportToExcel(itemsToExport, {
+        monthKey: targetMonthKey,
+        statusFilter,
+      });
+
+      if (recordHistory && targetMonthKey && targetMonthKey !== "all") {
+        const entryKey = `${targetMonthKey}__${statusFilter}`;
+        setDownloadHistory((prev) => {
+          const next = {
+            ...prev,
+            [entryKey]: {
+              fileName,
+              rowCount: itemsToExport.length,
+              downloadedAt: new Date().toISOString(),
+            },
+          };
+          try {
+            localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(next));
+          } catch {
+            // ignore storage quota errors
+          }
+          return next;
+        });
+      }
+
+      toast.success(`File ${fileName} berhasil di-download!`);
     } catch (err) {
       console.error(err);
       toast.error("Gagal mengexport data.");
@@ -337,11 +405,53 @@ export default function RecapReport() {
     }
   };
 
+  const handleExport = () => {
+    handleExportMonth(monthFilter, filteredData, {
+      recordHistory: !searchQuery.trim(),
+    });
+  };
+
+  const currentMonthKey = getMonthKey(new Date());
+
+  const monthlyArchives = (() => {
+    const grouped = new Map();
+    if (currentMonthKey) {
+      grouped.set(currentMonthKey, []);
+    }
+
+    data.forEach((item) => {
+      const mk = getMonthKey(item.created_at) || currentMonthKey;
+      if (!mk) return;
+      if (!grouped.has(mk)) grouped.set(mk, []);
+      grouped.get(mk).push(item);
+    });
+
+    return Array.from(grouped.entries())
+      .sort(([a], [b]) => b.localeCompare(a))
+      .map(([monthKey, items]) => {
+        const districtSet = new Set(
+          items.map((i) => i.district?.trim().toUpperCase()).filter(Boolean),
+        );
+        return {
+          monthKey,
+          label: formatMonthLabel(monthKey),
+          isCurrentMonth: monthKey === currentMonthKey,
+          items,
+          districtsCount: districtSet.size,
+          fileName: buildMonthlyExcelFilename({ monthKey, statusFilter }),
+          historyEntry: downloadHistory[`${monthKey}__${statusFilter}`] || null,
+        };
+      });
+  })();
+
   const getGenderLabel = (g) => (g === 1 ? "L" : "P");
   const getPisatLabel = (p) =>
-    ({ 1: "Peserta", 2: "Suami", 3: "Istri", 4: "Anak" })[p] || "-";
+    ({ 1: "Peserta", 2: "Suami", 3: "Istri", 4: "Anak" }[p] || "-");
 
   const filteredData = data.filter((a) => {
+    if (monthFilter !== "all") {
+      if (getMonthKey(a.created_at) !== monthFilter) return false;
+    }
     const q = searchQuery.toLowerCase();
     return (
       a.full_name?.toLowerCase().includes(q) ||
@@ -362,12 +472,10 @@ export default function RecapReport() {
             <FileSpreadsheet className="w-6 h-6 text-primary-500" />
             Rekapitulasi Data Peserta
           </h1>
+
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Button
-            onClick={handleOpenCreate}
-            className="flex items-center gap-1.5"
-          >
+          <Button onClick={handleOpenCreate} className="flex items-center gap-1.5">
             <Plus className="w-4 h-4" />
             Tambah Data Rekap
           </Button>
@@ -385,7 +493,9 @@ export default function RecapReport() {
             ) : (
               <>
                 <Download className="w-4 h-4" />
-                Export Excel
+                {monthFilter !== "all"
+                  ? `Export ${formatMonthLabel(monthFilter)}`
+                  : "Export Excel"}
               </>
             )}
           </Button>
@@ -396,11 +506,10 @@ export default function RecapReport() {
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <Card
           onClick={() => setStatusFilter("approved")}
-          className={`cursor-pointer transition-all border ${
-            statusFilter === "approved"
-              ? "border-emerald-400 bg-emerald-50/70 shadow-xs"
-              : "border-neutral-200 hover:border-emerald-300 bg-white"
-          }`}
+          className={`cursor-pointer transition-all border ${statusFilter === "approved"
+            ? "border-emerald-400 bg-emerald-50/70 shadow-xs"
+            : "border-neutral-200 hover:border-emerald-300 bg-white"
+            }`}
         >
           <CardContent className="flex items-center gap-4 p-5">
             <div className="w-11 h-11 rounded-xl bg-emerald-100 flex items-center justify-center shrink-0">
@@ -419,11 +528,10 @@ export default function RecapReport() {
 
         <Card
           onClick={() => setStatusFilter("all")}
-          className={`cursor-pointer transition-all border ${
-            statusFilter === "all"
-              ? "border-primary-400 bg-primary-50/70 shadow-xs"
-              : "border-neutral-200 hover:border-primary-300 bg-white"
-          }`}
+          className={`cursor-pointer transition-all border ${statusFilter === "all"
+            ? "border-primary-400 bg-primary-50/70 shadow-xs"
+            : "border-neutral-200 hover:border-primary-300 bg-white"
+            }`}
         >
           <CardContent className="flex items-center gap-4 p-5">
             <div className="w-11 h-11 rounded-xl bg-primary-100 flex items-center justify-center shrink-0">
@@ -442,11 +550,10 @@ export default function RecapReport() {
 
         <Card
           onClick={() => setStatusFilter("pending")}
-          className={`cursor-pointer transition-all border ${
-            statusFilter === "pending"
-              ? "border-amber-400 bg-amber-50/70 shadow-xs"
-              : "border-neutral-200 hover:border-amber-300 bg-white"
-          }`}
+          className={`cursor-pointer transition-all border ${statusFilter === "pending"
+            ? "border-amber-400 bg-amber-50/70 shadow-xs"
+            : "border-neutral-200 hover:border-amber-300 bg-white"
+            }`}
         >
           <CardContent className="flex items-center gap-4 p-5">
             <div className="w-11 h-11 rounded-xl bg-amber-100 flex items-center justify-center shrink-0">
@@ -464,6 +571,8 @@ export default function RecapReport() {
         </Card>
       </div>
 
+  
+
       {/* Main Table Card */}
       <Card>
         <CardHeader>
@@ -478,9 +587,26 @@ export default function RecapReport() {
                     : statusFilter === "rejected"
                       ? "Ditolak"
                       : "Semua Status"}
+                {monthFilter !== "all"
+                  ? ` — ${formatMonthLabel(monthFilter)}`
+                  : ""}
               </CardTitle>
+
             </div>
             <div className="flex flex-wrap items-center gap-2">
+              <Select
+                value={monthFilter}
+                onChange={(e) => setMonthFilter(e.target.value)}
+                aria-label="Filter bulan rekap"
+                className="w-48 h-10"
+              >
+                <option value="all">Semua Bulan ({data.length})</option>
+                {monthlyArchives.map((archive) => (
+                  <option key={archive.monthKey} value={archive.monthKey}>
+                    {archive.label} ({archive.items.length})
+                  </option>
+                ))}
+              </Select>
               <div className="relative">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-neutral-400" />
                 <Input
@@ -524,6 +650,7 @@ export default function RecapReport() {
                 <TableHeader>
                   <TableRow>
                     <TableHead className="w-12">No</TableHead>
+                    <TableHead>Tgl Daftar</TableHead>
                     <TableHead>Kode Registrasi</TableHead>
                     <TableHead>Nama Lengkap</TableHead>
                     <TableHead>NIK</TableHead>
@@ -542,6 +669,9 @@ export default function RecapReport() {
                     <TableRow key={item.id}>
                       <TableCell className="font-medium text-neutral-500">
                         {i + 1}
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap text-xs text-neutral-600">
+                        {formatCreatedDate(item.created_at)}
                       </TableCell>
                       <TableCell>
                         <span className="font-mono text-xs bg-neutral-100 px-2 py-1 rounded">
@@ -589,12 +719,8 @@ export default function RecapReport() {
                               : "Pending"}
                         </Badge>
                       </TableCell>
-                      <TableCell
-                        className="text-xs text-neutral-600 max-w-[140px] truncate"
-                        title={item.notes || ""}
-                      >
-                        {item.notes ||
-                          (item.status === "approved" ? "Disetujui" : "-")}
+                      <TableCell className="text-xs text-neutral-600 max-w-[140px] truncate" title={item.notes || ""}>
+                        {item.notes || (item.status === "approved" ? "Disetujui" : "-")}
                       </TableCell>
                       <TableCell className="text-right">
                         <div className="flex items-center justify-end gap-1.5">
@@ -714,9 +840,7 @@ export default function RecapReport() {
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="create-kk">
-                  No. Kartu Keluarga (16 Digit) *
-                </Label>
+                <Label htmlFor="create-kk">No. Kartu Keluarga (16 Digit) *</Label>
                 <Input
                   id="create-kk"
                   required
@@ -768,10 +892,7 @@ export default function RecapReport() {
                   id="create-marital"
                   value={formData.marital_status}
                   onChange={(e) =>
-                    setFormData((p) => ({
-                      ...p,
-                      marital_status: e.target.value,
-                    }))
+                    setFormData((p) => ({ ...p, marital_status: e.target.value }))
                   }
                 >
                   <option value="0">Tidak Diketahui</option>
@@ -920,9 +1041,7 @@ export default function RecapReport() {
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="create-notes">
-                Status / Keterangan Rekap (Masuk ke Excel)
-              </Label>
+              <Label htmlFor="create-notes">Status / Keterangan Rekap (Masuk ke Excel)</Label>
               <Input
                 id="create-notes"
                 placeholder="Contoh: Disetujui, Aktif, PBI APBD, dll"
@@ -1093,10 +1212,7 @@ export default function RecapReport() {
                   id="edit-marital"
                   value={formData.marital_status}
                   onChange={(e) =>
-                    setFormData((p) => ({
-                      ...p,
-                      marital_status: e.target.value,
-                    }))
+                    setFormData((p) => ({ ...p, marital_status: e.target.value }))
                   }
                 >
                   <option value="0">Tidak Diketahui</option>
@@ -1235,9 +1351,7 @@ export default function RecapReport() {
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="edit-notes">
-                Status / Keterangan Rekap (Masuk ke Excel)
-              </Label>
+              <Label htmlFor="edit-notes">Status / Keterangan Rekap (Masuk ke Excel)</Label>
               <Input
                 id="edit-notes"
                 placeholder="Contoh: Disetujui, Aktif, PBI APBD, dll"
@@ -1282,8 +1396,7 @@ export default function RecapReport() {
               Konfirmasi Hapus Data
             </DialogTitle>
             <DialogDescription>
-              Tindakan ini tidak dapat dibatalkan. Data pendaftar akan dihapus
-              permanen dari basis data.
+              Tindakan ini tidak dapat dibatalkan. Data pendaftar akan dihapus permanen dari basis data.
             </DialogDescription>
           </DialogHeader>
 
@@ -1295,12 +1408,10 @@ export default function RecapReport() {
                 </p>
                 <ul className="text-red-800 space-y-1 text-xs">
                   <li>
-                    <span className="font-semibold">Nama:</span>{" "}
-                    {selectedItem.full_name}
+                    <span className="font-semibold">Nama:</span> {selectedItem.full_name}
                   </li>
                   <li>
-                    <span className="font-semibold">NIK:</span>{" "}
-                    {selectedItem.nik}
+                    <span className="font-semibold">NIK:</span> {selectedItem.nik}
                   </li>
                   <li>
                     <span className="font-semibold">Kode Registrasi:</span>{" "}

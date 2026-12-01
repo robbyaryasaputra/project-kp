@@ -1,5 +1,20 @@
 import XLSXStyle from "xlsx-js-style";
 
+const MONTH_NAMES_ID = [
+  "Januari",
+  "Februari",
+  "Maret",
+  "April",
+  "Mei",
+  "Juni",
+  "Juli",
+  "Agustus",
+  "September",
+  "Oktober",
+  "November",
+  "Desember",
+];
+
 // 7 Kecamatan resmi Kota Dumai (urutan tetap meski sheet kosong)
 const KECAMATAN_ORDER = [
   "DUMAI TIMUR",
@@ -12,13 +27,82 @@ const KECAMATAN_ORDER = [
 ];
 
 /**
- * Export approved applicants data to Excel (.xlsx).
- * - Setiap kecamatan mendapat sheet tersendiri (tab terpisah).
- * - Sheet "SEMUA DATA" berisi seluruh data.
- * - Header row: UPPERCASE, background kuning, bold.
- * @param {Array} data - Array of applicant objects from Supabase
+ * Convert a date/timestamp into a YYYY-MM key in WIB (Asia/Jakarta).
+ * @param {string|Date} dateInput
+ * @returns {string|null}
  */
-export function exportToExcel(data) {
+export function getMonthKey(dateInput = new Date()) {
+  const date = dateInput instanceof Date ? dateInput : new Date(dateInput);
+  if (Number.isNaN(date.getTime())) return null;
+
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Jakarta",
+    year: "numeric",
+    month: "2-digit",
+  }).formatToParts(date);
+
+  const year = parts.find((p) => p.type === "year")?.value;
+  const month = parts.find((p) => p.type === "month")?.value;
+  return year && month ? `${year}-${month}` : null;
+}
+
+/**
+ * Format YYYY-MM into an Indonesian month label (e.g. "Desember 2026").
+ * @param {string} monthKey
+ * @returns {string}
+ */
+export function formatMonthLabel(monthKey) {
+  if (!monthKey || !/^\d{4}-\d{2}$/.test(monthKey)) return "Semua Bulan";
+  const [year, monthStr] = monthKey.split("-");
+  const idx = parseInt(monthStr, 10) - 1;
+  const name = MONTH_NAMES_ID[idx] || monthStr;
+  return `${name} ${year}`;
+}
+
+/**
+ * Build a distinct Excel filename per month & status filter.
+ * @param {{ monthKey?: string | null, statusFilter?: string }} params
+ * @returns {string}
+ */
+export function buildMonthlyExcelFilename({
+  monthKey = null,
+  statusFilter = "approved",
+} = {}) {
+  const statusSuffix =
+    statusFilter === "all"
+      ? "_Semua_Status"
+      : statusFilter === "pending"
+        ? "_Pending"
+        : statusFilter === "rejected"
+          ? "_Ditolak"
+          : "";
+
+  if (monthKey && /^\d{4}-\d{2}$/.test(monthKey)) {
+    const monthIdx = parseInt(monthKey.split("-")[1], 10) - 1;
+    const monthName = MONTH_NAMES_ID[monthIdx] || monthKey.split("-")[1];
+    return `Rekap_BPJS_${monthKey}_${monthName}${statusSuffix}.xlsx`;
+  }
+
+  const today = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Jakarta",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+  return `Rekap_BPJS_Semua_Bulan_${today}${statusSuffix}.xlsx`;
+}
+
+/**
+ * Export applicants data to Excel (.xlsx) with official BPJS format.
+ * - Setiap kecamatan mendapat sheet tersendiri (tab terpisah).
+ * - Sheet "SEMUA DATA" berisi seluruh data pada periode tersebut.
+ * - Header row: UPPERCASE, background kuning, bold.
+ * - Nama file berbeda tiap bulan agar rapi sebagai history bulanan.
+ * @param {Array} data - Array of applicant objects from Supabase
+ * @param {{ monthKey?: string | null, statusFilter?: string, fileName?: string }} [options]
+ * @returns {string} The generated filename
+ */
+export function exportToExcel(data, options = {}) {
   // Helper: uppercase a string value, leave non-strings untouched
   const up = (val) =>
     typeof val === "string" && val ? val.toUpperCase() : val;
@@ -121,9 +205,16 @@ export function exportToExcel(data) {
     return ws;
   };
 
+  const targetRows =
+    options.monthKey && options.monthKey !== "all"
+      ? data.filter(
+          (item) => !item.created_at || getMonthKey(item.created_at) === options.monthKey
+        )
+      : data;
+
   // Group data by district (kecamatan), normalized to UPPERCASE
   const grouped = {};
-  data.forEach((item) => {
+  targetRows.forEach((item) => {
     const kec = item.district
       ? String(item.district).toUpperCase().trim()
       : "LAINNYA";
@@ -134,7 +225,7 @@ export function exportToExcel(data) {
   const workbook = XLSXStyle.utils.book_new();
 
   // Sheet 1: Semua Data
-  XLSXStyle.utils.book_append_sheet(workbook, buildSheet(data), "SEMUA DATA");
+  XLSXStyle.utils.book_append_sheet(workbook, buildSheet(targetRows), "SEMUA DATA");
 
   // Sheets per kecamatan — fixed order first, then any extra districts not in list
   const extraDistricts = Object.keys(grouped).filter(
@@ -153,8 +244,14 @@ export function exportToExcel(data) {
     }
   });
 
-  const today = new Date().toISOString().slice(0, 10);
-  XLSXStyle.writeFile(workbook, `Rekap_BPJS_${today}.xlsx`);
+  const outputFileName =
+    options.fileName ||
+    buildMonthlyExcelFilename({
+      monthKey: options.monthKey,
+      statusFilter: options.statusFilter,
+    });
+  XLSXStyle.writeFile(workbook, outputFileName);
+  return outputFileName;
 }
 
 function getMaritalStatusLabel(code) {
