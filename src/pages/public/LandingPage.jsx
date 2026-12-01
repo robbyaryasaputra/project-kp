@@ -93,7 +93,7 @@ const advantages = [
     label: "Transparansi",
     title: "Pantau Status Real-Time",
     description:
-      "Cek perkembangan verifikasi berkas cukup menggunakan NIK peserta tanpa perlu masuk akun.",
+      "Cek perkembangan verifikasi berkas cukup menggunakan NIK dan kode pendaftaran tanpa perlu masuk akun.",
     points: [
       "Informasi progres verifikasi secara langsung",
       "Catatan tindak lanjut dari petugas Dinkes",
@@ -137,7 +137,7 @@ const steps = [
     number: "03",
     title: "Pantau Hasil Verifikasi",
     description:
-      "Gunakan 16 digit NIK peserta pada halaman Cek Status untuk melihat perkembangan kepesertaan.",
+      "Simpan kode pendaftaran yang muncul dan gunakan bersama NIK untuk melihat status kepesertaan.",
     note: "Notifikasi & cek mandiri",
   },
 ];
@@ -210,7 +210,7 @@ const questions = [
   {
     question: "Bagaimana cara melihat status pendaftaran?",
     answer:
-      "Buka halaman Cek Status, lalu masukkan 16 digit NIK peserta yang telah didaftarkan.",
+      "Buka halaman Cek Status, lalu masukkan NIK peserta beserta kode pendaftaran yang Anda peroleh setelah mengirim formulir.",
   },
   {
     question: "Berapa lama proses verifikasi berlangsung?",

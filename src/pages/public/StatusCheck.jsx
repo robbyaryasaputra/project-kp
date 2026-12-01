@@ -29,6 +29,7 @@ import {
 
 export default function StatusCheck() {
   const [nik, setNik] = useState("");
+  const [code, setCode] = useState("");
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState(null);
   const [notFound, setNotFound] = useState(false);
@@ -36,8 +37,9 @@ export default function StatusCheck() {
   const handleSearch = async (e) => {
     e.preventDefault();
     const cleanNik = nik.replace(/\D/g, "").trim();
-    if (!cleanNik) {
-      toast.error("NIK wajib diisi.");
+    const cleanCode = code.trim().toUpperCase();
+    if (!cleanNik || !cleanCode) {
+      toast.error("NIK dan Kode Pendaftaran wajib diisi.");
       return;
     }
     if (cleanNik.length !== 16) {
@@ -54,13 +56,13 @@ export default function StatusCheck() {
         .from("applicants")
         .select("*")
         .eq("nik", cleanNik)
-        .order("created_at", { ascending: false })
-        .limit(1);
+        .eq("registration_code", cleanCode)
+        .single();
 
-      if (error || !data || data.length === 0) {
+      if (error || !data) {
         setNotFound(true);
       } else {
-        setResult(data[0]);
+        setResult(data);
       }
     } catch (err) {
       console.error(err);
@@ -146,7 +148,7 @@ export default function StatusCheck() {
           Cek Status Pendaftaran
         </h1>
         <p className="text-neutral-500">
-          Masukkan NIK (16 digit) untuk melihat status pendaftaran BPJS Anda.
+          Masukkan NIK dan Kode Pendaftaran untuk melihat status pendaftaran BPJS Anda.
         </p>
       </div>
 
@@ -154,16 +156,27 @@ export default function StatusCheck() {
       <Card className="mb-8">
         <CardContent className="p-6">
           <form onSubmit={handleSearch} className="space-y-4">
-            <div className="space-y-2">
-              <Label htmlFor="search-nik">NIK (16 Digit)</Label>
-              <Input
-                id="search-nik"
-                inputMode="numeric"
-                placeholder="Masukkan 16 digit NIK"
-                value={nik}
-                onChange={(e) => setNik(e.target.value.replace(/\D/g, ""))}
-                maxLength={16}
-              />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="search-nik">NIK (16 Digit)</Label>
+                <Input
+                  id="search-nik"
+                  inputMode="numeric"
+                  placeholder="3201234567890001"
+                  value={nik}
+                  onChange={(e) => setNik(e.target.value.replace(/\D/g, ""))}
+                  maxLength={16}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="search-code">Kode Pendaftaran</Label>
+                <Input
+                  id="search-code"
+                  placeholder="BPJS-202609-12345"
+                  value={code}
+                  onChange={(e) => setCode(e.target.value)}
+                />
+              </div>
             </div>
             <Button type="submit" className="w-full" disabled={loading}>
               {loading ? (
@@ -191,7 +204,7 @@ export default function StatusCheck() {
               Data Tidak Ditemukan
             </h3>
             <p className="text-sm text-amber-700">
-              Pastikan NIK yang Anda masukkan sudah benar dan terdaftar.
+              Pastikan NIK dan Kode Pendaftaran yang Anda masukkan sudah benar.
             </p>
           </CardContent>
         </Card>
