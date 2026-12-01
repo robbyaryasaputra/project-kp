@@ -32,6 +32,16 @@ const KECAMATAN_ORDER = [
  * @returns {string|null}
  */
 export function getMonthKey(dateInput = new Date()) {
+  const dateKey = getDateKey(dateInput);
+  return dateKey ? dateKey.slice(0, 7) : null;
+}
+
+/**
+ * Convert a date/timestamp into a YYYY-MM-DD key in WIB (Asia/Jakarta).
+ * @param {string|Date} dateInput
+ * @returns {string|null}
+ */
+export function getDateKey(dateInput = new Date()) {
   const date = dateInput instanceof Date ? dateInput : new Date(dateInput);
   if (Number.isNaN(date.getTime())) return null;
 
@@ -39,11 +49,30 @@ export function getMonthKey(dateInput = new Date()) {
     timeZone: "Asia/Jakarta",
     year: "numeric",
     month: "2-digit",
+    day: "2-digit",
   }).formatToParts(date);
 
   const year = parts.find((p) => p.type === "year")?.value;
   const month = parts.find((p) => p.type === "month")?.value;
-  return year && month ? `${year}-${month}` : null;
+  const day = parts.find((p) => p.type === "day")?.value;
+  return year && month && day ? `${year}-${month}-${day}` : null;
+}
+
+/**
+ * Return first and last YYYY-MM-DD bounds for a YYYY-MM month key.
+ * @param {string} monthKey
+ * @returns {{ min: string, max: string } | null}
+ */
+export function getMonthBounds(monthKey) {
+  if (!monthKey || !/^\d{4}-\d{2}$/.test(monthKey)) return null;
+  const [yearStr, monthStr] = monthKey.split("-");
+  const year = parseInt(yearStr, 10);
+  const month = parseInt(monthStr, 10);
+  const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  return {
+    min: `${yearStr}-${monthStr}-01`,
+    max: `${yearStr}-${monthStr}-${String(lastDay).padStart(2, "0")}`,
+  };
 }
 
 /**
@@ -60,12 +89,14 @@ export function formatMonthLabel(monthKey) {
 }
 
 /**
- * Build a distinct Excel filename per month & status filter.
- * @param {{ monthKey?: string | null, statusFilter?: string }} params
+ * Build a distinct Excel filename per month, date range, and status filter.
+ * @param {{ monthKey?: string | null, startDate?: string, endDate?: string, statusFilter?: string }} params
  * @returns {string}
  */
 export function buildMonthlyExcelFilename({
   monthKey = null,
+  startDate = "",
+  endDate = "",
   statusFilter = "approved",
 } = {}) {
   const statusSuffix =
@@ -77,18 +108,26 @@ export function buildMonthlyExcelFilename({
           ? "_Ditolak"
           : "";
 
+  if (startDate && endDate) {
+    const rangePart = startDate === endDate ? startDate : `${startDate}_sd_${endDate}`;
+    return `Rekap_BPJS_${rangePart}${statusSuffix}.xlsx`;
+  }
+
+  if (startDate) {
+    return `Rekap_BPJS_Mulai_${startDate}${statusSuffix}.xlsx`;
+  }
+
+  if (endDate) {
+    return `Rekap_BPJS_Sampai_${endDate}${statusSuffix}.xlsx`;
+  }
+
   if (monthKey && /^\d{4}-\d{2}$/.test(monthKey)) {
     const monthIdx = parseInt(monthKey.split("-")[1], 10) - 1;
     const monthName = MONTH_NAMES_ID[monthIdx] || monthKey.split("-")[1];
     return `Rekap_BPJS_${monthKey}_${monthName}${statusSuffix}.xlsx`;
   }
 
-  const today = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Jakarta",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(new Date());
+  const today = getDateKey(new Date()) || new Date().toISOString().slice(0, 10);
   return `Rekap_BPJS_Semua_Bulan_${today}${statusSuffix}.xlsx`;
 }
 
@@ -97,9 +136,9 @@ export function buildMonthlyExcelFilename({
  * - Setiap kecamatan mendapat sheet tersendiri (tab terpisah).
  * - Sheet "SEMUA DATA" berisi seluruh data pada periode tersebut.
  * - Header row: UPPERCASE, background kuning, bold.
- * - Nama file berbeda tiap bulan agar rapi sebagai history bulanan.
+ * - Nama file dan isi difilter berdasarkan bulan & rentang tanggal jika dipilih.
  * @param {Array} data - Array of applicant objects from Supabase
- * @param {{ monthKey?: string | null, statusFilter?: string, fileName?: string }} [options]
+ * @param {{ monthKey?: string | null, startDate?: string, endDate?: string, statusFilter?: string, fileName?: string }} [options]
  * @returns {string} The generated filename
  */
 export function exportToExcel(data, options = {}) {
@@ -205,12 +244,18 @@ export function exportToExcel(data, options = {}) {
     return ws;
   };
 
-  const targetRows =
-    options.monthKey && options.monthKey !== "all"
-      ? data.filter(
-          (item) => !item.created_at || getMonthKey(item.created_at) === options.monthKey
-        )
-      : data;
+  const targetRows = data.filter((item) => {
+    if (!item.created_at) return true;
+    if (options.monthKey && options.monthKey !== "all") {
+      if (getMonthKey(item.created_at) !== options.monthKey) return false;
+    }
+    const dateKey = getDateKey(item.created_at);
+    if (dateKey) {
+      if (options.startDate && dateKey < options.startDate) return false;
+      if (options.endDate && dateKey > options.endDate) return false;
+    }
+    return true;
+  });
 
   // Group data by district (kecamatan), normalized to UPPERCASE
   const grouped = {};
@@ -248,6 +293,8 @@ export function exportToExcel(data, options = {}) {
     options.fileName ||
     buildMonthlyExcelFilename({
       monthKey: options.monthKey,
+      startDate: options.startDate,
+      endDate: options.endDate,
       statusFilter: options.statusFilter,
     });
   XLSXStyle.writeFile(workbook, outputFileName);

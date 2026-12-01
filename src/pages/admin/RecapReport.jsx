@@ -3,6 +3,8 @@ import { supabase } from "@/lib/supabaseClient";
 import {
   exportToExcel,
   getMonthKey,
+  getDateKey,
+  getMonthBounds,
   formatMonthLabel,
   buildMonthlyExcelFilename,
 } from "@/lib/excelExport";
@@ -18,7 +20,6 @@ import {
   CardContent,
   CardHeader,
   CardTitle,
-  CardDescription,
 } from "@/components/ui/card";
 import {
   Table,
@@ -48,12 +49,9 @@ import {
   Pencil,
   Trash2,
   AlertTriangle,
-  User,
-  CreditCard,
   Clock,
-  XCircle,
+  RotateCcw,
   CalendarDays,
-  History,
 } from "lucide-react";
 
 const HISTORY_STORAGE_KEY = "bpjs_excel_download_history";
@@ -131,6 +129,8 @@ export default function RecapReport() {
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("approved"); // 'approved' | 'all' | 'pending' | 'rejected'
   const [monthFilter, setMonthFilter] = useState("all"); // 'all' | 'YYYY-MM'
+  const [startDate, setStartDate] = useState(""); // 'YYYY-MM-DD'
+  const [endDate, setEndDate] = useState(""); // 'YYYY-MM-DD'
   const [downloadHistory, setDownloadHistory] = useState(loadDownloadHistory);
   const [exporting, setExporting] = useState(false);
 
@@ -138,6 +138,7 @@ export default function RecapReport() {
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [showExportModal, setShowExportModal] = useState(false);
   const [selectedItem, setSelectedItem] = useState(null);
   const [formData, setFormData] = useState(INITIAL_FORM);
   const [saving, setSaving] = useState(false);
@@ -359,11 +360,40 @@ export default function RecapReport() {
     }
   };
 
-  /* ── EXPORT EXCEL (PER BULAN / TERFILTER) ── */
+  /* ── FILTER PERIODE & EXPORT EXCEL ── */
+  const handleMonthChange = (nextMonth) => {
+    setMonthFilter(nextMonth);
+    if (nextMonth !== "all") {
+      if (startDate && startDate.slice(0, 7) !== nextMonth) setStartDate("");
+      if (endDate && endDate.slice(0, 7) !== nextMonth) setEndDate("");
+    }
+  };
+
+  const handleStartDateChange = (val) => {
+    setStartDate(val);
+    if (val && endDate && val > endDate) {
+      setEndDate(val);
+    }
+  };
+
+  const handleEndDateChange = (val) => {
+    setEndDate(val);
+    if (val && startDate && val < startDate) {
+      setStartDate(val);
+    }
+  };
+
+  const handleResetFilters = () => {
+    setMonthFilter("all");
+    setStartDate("");
+    setEndDate("");
+    setSearchQuery("");
+  };
+
   const handleExportMonth = (
     targetMonthKey,
     itemsToExport,
-    { recordHistory = true } = {},
+    { recordHistory = true, rangeStart = "", rangeEnd = "" } = {},
   ) => {
     if (!itemsToExport || itemsToExport.length === 0) {
       toast.error("Tidak ada data untuk di-export.");
@@ -373,10 +403,18 @@ export default function RecapReport() {
     try {
       const fileName = exportToExcel(itemsToExport, {
         monthKey: targetMonthKey,
+        startDate: rangeStart,
+        endDate: rangeEnd,
         statusFilter,
       });
 
-      if (recordHistory && targetMonthKey && targetMonthKey !== "all") {
+      if (
+        recordHistory &&
+        targetMonthKey &&
+        targetMonthKey !== "all" &&
+        !rangeStart &&
+        !rangeEnd
+      ) {
         const entryKey = `${targetMonthKey}__${statusFilter}`;
         setDownloadHistory((prev) => {
           const next = {
@@ -397,21 +435,27 @@ export default function RecapReport() {
       }
 
       toast.success(`File ${fileName} berhasil di-download!`);
+      return true;
     } catch (err) {
       console.error(err);
       toast.error("Gagal mengexport data.");
+      return false;
     } finally {
       setExporting(false);
     }
   };
 
   const handleExport = () => {
-    handleExportMonth(monthFilter, filteredData, {
-      recordHistory: !searchQuery.trim(),
+    const ok = handleExportMonth(monthFilter, filteredData, {
+      recordHistory: !searchQuery.trim() && !startDate && !endDate,
+      rangeStart: startDate,
+      rangeEnd: endDate,
     });
+    if (ok) setShowExportModal(false);
   };
 
   const currentMonthKey = getMonthKey(new Date());
+  const monthBounds = getMonthBounds(monthFilter);
 
   const monthlyArchives = (() => {
     const grouped = new Map();
@@ -452,6 +496,12 @@ export default function RecapReport() {
     if (monthFilter !== "all") {
       if (getMonthKey(a.created_at) !== monthFilter) return false;
     }
+    if (startDate || endDate) {
+      const dateKey = getDateKey(a.created_at);
+      if (!dateKey) return false;
+      if (startDate && dateKey < startDate) return false;
+      if (endDate && dateKey > endDate) return false;
+    }
     const q = searchQuery.toLowerCase();
     return (
       a.full_name?.toLowerCase().includes(q) ||
@@ -462,6 +512,26 @@ export default function RecapReport() {
       a.notes?.toLowerCase().includes(q)
     );
   });
+
+  const activeFilePreview = buildMonthlyExcelFilename({
+    monthKey: monthFilter,
+    startDate,
+    endDate,
+    statusFilter,
+  });
+
+  const hasActiveFilter =
+    monthFilter !== "all" || Boolean(startDate) || Boolean(endDate) || Boolean(searchQuery.trim());
+
+  const activePeriodLabel = (() => {
+    if (startDate && endDate) {
+      return `${formatCreatedDate(startDate)} – ${formatCreatedDate(endDate)}`;
+    }
+    if (startDate) return `Mulai ${formatCreatedDate(startDate)}`;
+    if (endDate) return `Sampai ${formatCreatedDate(endDate)}`;
+    if (monthFilter !== "all") return formatMonthLabel(monthFilter);
+    return "";
+  })();
 
   return (
     <div className="animate-fade-in space-y-6">
@@ -481,23 +551,14 @@ export default function RecapReport() {
           </Button>
           <Button
             variant="outline"
-            onClick={handleExport}
-            disabled={exporting || filteredData.length === 0}
+            onClick={() => setShowExportModal(true)}
+            disabled={loading || data.length === 0}
             className="flex items-center gap-1.5"
           >
-            {exporting ? (
-              <>
-                <Loader2 className="w-4 h-4 animate-spin" />
-                Mengexport...
-              </>
-            ) : (
-              <>
-                <Download className="w-4 h-4" />
-                {monthFilter !== "all"
-                  ? `Export ${formatMonthLabel(monthFilter)}`
-                  : "Export Excel"}
-              </>
-            )}
+            <Download className="w-4 h-4" />
+            {activePeriodLabel
+              ? `Export Excel (${filteredData.length})`
+              : "Export Excel"}
           </Button>
         </div>
       </div>
@@ -587,26 +648,25 @@ export default function RecapReport() {
                     : statusFilter === "rejected"
                       ? "Ditolak"
                       : "Semua Status"}
-                {monthFilter !== "all"
-                  ? ` — ${formatMonthLabel(monthFilter)}`
-                  : ""}
+                {activePeriodLabel ? ` — ${activePeriodLabel}` : ""}
               </CardTitle>
-
+              <p className="text-xs text-neutral-500 mt-1">
+                <span className="font-medium text-neutral-700">{filteredData.length} data</span>
+                {activePeriodLabel ? ` pada periode ${activePeriodLabel}` : ""}
+                {monthFilter !== "all" &&
+                  !startDate &&
+                  !endDate &&
+                  downloadHistory[`${monthFilter}__${statusFilter}`] && (
+                    <span className="text-emerald-700">
+                      {" · "}Terakhir diunduh{" "}
+                      {formatHistoryTimestamp(
+                        downloadHistory[`${monthFilter}__${statusFilter}`].downloadedAt,
+                      )}
+                    </span>
+                  )}
+              </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <Select
-                value={monthFilter}
-                onChange={(e) => setMonthFilter(e.target.value)}
-                aria-label="Filter bulan rekap"
-                className="w-48 h-10"
-              >
-                <option value="all">Semua Bulan ({data.length})</option>
-                {monthlyArchives.map((archive) => (
-                  <option key={archive.monthKey} value={archive.monthKey}>
-                    {archive.label} ({archive.items.length})
-                  </option>
-                ))}
-              </Select>
               <div className="relative">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-neutral-400" />
                 <Input
@@ -616,6 +676,19 @@ export default function RecapReport() {
                   className="pl-9 w-64"
                 />
               </div>
+              {hasActiveFilter && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={handleResetFilters}
+                  className="h-10 px-2.5 text-xs text-neutral-600 hover:text-neutral-900"
+                  title="Reset filter periode & pencarian"
+                >
+                  <RotateCcw className="w-3.5 h-3.5 mr-1" />
+                  Reset
+                </Button>
+              )}
               <Button
                 variant="outline"
                 size="icon"
@@ -1454,6 +1527,139 @@ export default function RecapReport() {
               </div>
             </div>
           )}
+        </DialogContent>
+      </Dialog>
+
+      {/* ════════════════════════════════════════════════════
+          MODAL FILTER & EXPORT EXCEL (BULAN & RENTANG TANGGAL)
+      ════════════════════════════════════════════════════ */}
+      <Dialog open={showExportModal} onOpenChange={setShowExportModal}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <CalendarDays className="w-5 h-5 text-emerald-600" />
+              Export Data Excel
+            </DialogTitle>
+            <DialogDescription>
+              Pilih bulan dan/atau rentang tanggal pendaftaran yang ingin diambil ke dalam file Excel.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="p-6 pt-2 space-y-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="export-filter-month">Pilih Bulan</Label>
+              <Select
+                id="export-filter-month"
+                value={monthFilter}
+                onChange={(e) => handleMonthChange(e.target.value)}
+                aria-label="Filter bulan export"
+              >
+                <option value="all">Semua Bulan ({data.length})</option>
+                {monthlyArchives.map((archive) => (
+                  <option key={archive.monthKey} value={archive.monthKey}>
+                    {archive.label} ({archive.items.length})
+                  </option>
+                ))}
+              </Select>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <Label htmlFor="export-start-date">Dari Tanggal</Label>
+                <Input
+                  id="export-start-date"
+                  type="date"
+                  value={startDate}
+                  min={monthBounds?.min}
+                  max={endDate || monthBounds?.max}
+                  onChange={(e) => handleStartDateChange(e.target.value)}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="export-end-date">Sampai Tanggal</Label>
+                <Input
+                  id="export-end-date"
+                  type="date"
+                  value={endDate}
+                  min={startDate || monthBounds?.min}
+                  max={monthBounds?.max}
+                  onChange={(e) => handleEndDateChange(e.target.value)}
+                />
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-3.5 space-y-1.5 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-neutral-500">Periode dipilih:</span>
+                <span className="font-semibold text-neutral-900">
+                  {activePeriodLabel || "Semua Bulan"}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-neutral-500">Jumlah data:</span>
+                <span className="font-semibold text-emerald-700">
+                  {filteredData.length} Peserta
+                </span>
+              </div>
+              <div className="pt-1 border-t border-neutral-200/80">
+                <p className="text-neutral-500 mb-1">Nama file Excel:</p>
+                <p className="font-mono text-[11px] text-neutral-800 bg-white border border-neutral-200 px-2 py-1 rounded truncate">
+                  {activeFilePreview}
+                </p>
+              </div>
+            </div>
+
+            {filteredData.length === 0 && (
+              <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+                Tidak ada data pendaftar pada rentang tanggal atau bulan ini.
+              </p>
+            )}
+
+            <DialogFooter className="pt-3 border-t border-neutral-100 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                {hasActiveFilter && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={handleResetFilters}
+                    className="text-xs text-neutral-600 hover:text-neutral-900"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5 mr-1.5" />
+                    Reset Filter
+                  </Button>
+                )}
+              </div>
+              <div className="flex items-center gap-2 ml-auto">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => setShowExportModal(false)}
+                  disabled={exporting}
+                >
+                  Batal
+                </Button>
+                <Button
+                  type="button"
+                  onClick={handleExport}
+                  disabled={exporting || filteredData.length === 0}
+                  className="bg-emerald-600 hover:bg-emerald-700 text-white"
+                >
+                  {exporting ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin mr-1.5" />
+                      Mengexport...
+                    </>
+                  ) : (
+                    <>
+                      <Download className="w-4 h-4 mr-1.5" />
+                      Download Excel ({filteredData.length})
+                    </>
+                  )}
+                </Button>
+              </div>
+            </DialogFooter>
+          </div>
         </DialogContent>
       </Dialog>
     </div>
