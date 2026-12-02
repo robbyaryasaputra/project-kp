@@ -1,9 +1,8 @@
 
 import { useEffect, useState } from "react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { motion, useReducedMotion } from "framer-motion";
 import {
-  ArrowLeft,
   Eye,
   EyeOff,
   Loader2,
@@ -13,8 +12,8 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { toast } from "sonner";
-import { supabase } from "@/lib/supabaseClient";
-import { useAuth } from "@/context/AuthContext";
+import { supabaseAdmin } from "@/lib/supabaseClient";
+import { useAdminAuth } from "@/context/AuthContext";
 import { resolveUserRole } from "@/lib/authRole";
 import logoDinkes from "@/assets/logo-dinkes.jpg";
 import komitmenBg from "@/assets/komitmen-bg.jpg";
@@ -25,15 +24,17 @@ import { Label } from "@/components/ui/label";
 export default function AdminLogin() {
   const navigate = useNavigate();
   const location = useLocation();
-  const { user, isAdmin, loading: authLoading, signOut } = useAuth();
+  const { user, isAdmin, loading: authLoading } = useAdminAuth();
   const reduceMotion = useReducedMotion();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [loginError, setLoginError] = useState(null);
-
-  const accessDenied = Boolean(location.state?.accessDenied);
+  const [loginError, setLoginError] = useState(
+    location.state?.accessDenied
+      ? "Akses ditolak! Hanya akun Administrator yang dapat mengakses dashboard."
+      : null,
+  );
 
   useEffect(() => {
     if (!authLoading && user && isAdmin) {
@@ -51,15 +52,15 @@ export default function AdminLogin() {
     setLoading(true);
     setLoginError(null);
     try {
-      const { data, error } = await supabase.auth.signInWithPassword({
+      const { data, error } = await supabaseAdmin.auth.signInWithPassword({
         email,
         password,
       });
       if (error) throw error;
 
-      const { role, profileMissing } = await resolveUserRole(data.user);
+      const { role, profileMissing } = await resolveUserRole(data.user, supabaseAdmin);
       if (role !== "admin") {
-        await supabase.auth.signOut();
+        await supabaseAdmin.auth.signOut();
         const msg = profileMissing
           ? "Tabel 'profiles' belum dibuat di Supabase atau akun ini belum memiliki status admin. Jalankan migrasi SQL terlebih dahulu."
           : "Akses ditolak! Akun ini berstatus Publik, bukan Administrator. Hanya admin yang dapat masuk ke dashboard.";
@@ -182,46 +183,17 @@ export default function AdminLogin() {
               </p>
             </div>
 
-            {(loginError || (!authLoading && user && !isAdmin)) && (
+            {loginError && (
               <div
                 role="alert"
-                className={`mb-5 flex items-start gap-2.5 rounded-xl border px-3.5 py-3 text-xs leading-5 ${
-                  loginError || accessDenied
-                    ? "border-red-200 bg-red-50 text-red-700"
-                    : "border-amber-200 bg-amber-50 text-amber-800"
-                }`}
+                className="mb-5 flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 px-3.5 py-3 text-xs leading-5 text-red-700"
               >
                 <ShieldAlert
-                  className={`mt-0.5 h-4 w-4 shrink-0 ${
-                    loginError || accessDenied ? "text-red-600" : "text-amber-600"
-                  }`}
+                  className="mt-0.5 h-4 w-4 shrink-0 text-red-600"
                   aria-hidden="true"
                 />
                 <div className="min-w-0 flex-1">
-                  <p className="font-medium">
-                    {loginError
-                      ? loginError
-                      : accessDenied
-                        ? `Akses ditolak! Akun ${user.email} berstatus Publik. Hanya Administrator yang dapat mengakses dashboard.`
-                        : `Anda sedang masuk sebagai akun Publik (${user.email}). Gunakan akun Administrator untuk mengakses dashboard.`}
-                  </p>
-                  {!loginError && user && !isAdmin && (
-                    <div className="mt-1.5 flex flex-wrap items-center gap-3">
-                      <button
-                        type="button"
-                        onClick={signOut}
-                        className="cursor-pointer font-semibold underline underline-offset-2 hover:opacity-80"
-                      >
-                        Keluar akun publik
-                      </button>
-                      <Link
-                        to="/"
-                        className="font-semibold underline underline-offset-2 hover:opacity-80"
-                      >
-                        Kembali ke Beranda
-                      </Link>
-                    </div>
-                  )}
+                  <p className="font-medium">{loginError}</p>
                 </div>
               </div>
             )}

@@ -9,14 +9,14 @@ import {
   X,
   ArrowUpRight,
 } from "lucide-react";
-import { supabase } from "@/lib/supabaseClient";
-import { useAuth } from "@/context/AuthContext";
+import { supabaseAdmin } from "@/lib/supabaseClient";
+import { useAdminAuth } from "@/context/AuthContext";
 import logoDinkes from "@/assets/logo-dinkes.jpg";
 
 export default function AdminLayout() {
   const location = useLocation();
   const navigate = useNavigate();
-  const { user, isAdmin, loading: authLoading, signOut } = useAuth();
+  const { user, isAdmin, loading: authLoading, signOut } = useAdminAuth();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [pendingCount, setPendingCount] = useState(0);
 
@@ -26,7 +26,7 @@ export default function AdminLayout() {
 
     const fetchPendingCount = async () => {
       try {
-        const { count } = await supabase
+        const { count } = await supabaseAdmin
           .from("applicants")
           .select("id", { count: "exact", head: true })
           .eq("status", "pending");
@@ -38,7 +38,7 @@ export default function AdminLayout() {
 
     fetchPendingCount();
 
-    const channel = supabase
+    const channel = supabaseAdmin
       .channel("admin-layout-pending")
       .on(
         "postgres_changes",
@@ -48,7 +48,7 @@ export default function AdminLayout() {
       .subscribe();
 
     return () => {
-      supabase.removeChannel(channel);
+      supabaseAdmin.removeChannel(channel);
     };
   }, [authLoading, user, isAdmin]);
 

@@ -1,5 +1,5 @@
 import { Routes, Route, Navigate, useLocation } from "react-router-dom";
-import { useAuth } from "@/context/AuthContext";
+import { useAuth, useAdminAuth } from "@/context/AuthContext";
 import PublicLayout from "@/components/layout/PublicLayout";
 import AdminLayout from "@/components/layout/AdminLayout";
 import LandingPage from "@/pages/public/LandingPage";
@@ -34,7 +34,7 @@ function ProtectedRoute({ children }) {
 
 /** Redirect to /admin/login unless authenticated with admin role */
 function AdminRoute({ children }) {
-  const { user, isAdmin, loading } = useAuth();
+  const { user, isAdmin, loading } = useAdminAuth();
 
   if (loading) {
     return (

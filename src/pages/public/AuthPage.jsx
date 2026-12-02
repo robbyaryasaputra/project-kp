@@ -63,12 +63,12 @@ export default function AuthPage() {
       });
       if (error) throw error;
 
-      const { role } = await resolveUserRole(data.user);
+      const { role } = await resolveUserRole(data.user, supabase);
       if (role === "admin") {
         await supabase.auth.signOut();
         const msg =
-          "Akun ini berstatus Administrator, bukan akun publik. Silakan masuk melalui Login Admin.";
-        setAuthError({ message: msg, showAdminLink: true });
+          "Akun ini berstatus Administrator, bukan akun publik. Silakan masuk melalui halaman login admin.";
+        setAuthError(msg);
         toast.error(msg);
         return;
       }
@@ -77,7 +77,7 @@ export default function AuthPage() {
       navigate(redirectTo);
     } catch (err) {
       const msg = "Login gagal: " + (err.message || "Periksa email dan password");
-      setAuthError({ message: msg, showAdminLink: false });
+      setAuthError(msg);
       toast.error(msg);
     } finally {
       setLoading(false);
@@ -122,7 +122,7 @@ export default function AuthPage() {
       }
     } catch (err) {
       const msg = "Registrasi gagal: " + (err.message || "Terjadi kesalahan");
-      setAuthError({ message: msg, showAdminLink: false });
+      setAuthError(msg);
       toast.error(msg);
     } finally {
       setLoading(false);
@@ -293,16 +293,7 @@ export default function AuthPage() {
                 >
                   <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" aria-hidden="true" />
                   <div className="min-w-0 flex-1">
-                    <p className="font-medium">{authError.message}</p>
-                    {authError.showAdminLink && (
-                      <Link
-                        to="/admin/login"
-                        className="mt-1 inline-flex items-center gap-1 font-semibold text-red-800 underline underline-offset-2 hover:text-red-950"
-                      >
-                        Buka Login Admin
-                        <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                      </Link>
-                    )}
+                    <p className="font-medium">{authError}</p>
                   </div>
                 </div>
               )}

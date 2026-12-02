@@ -9,7 +9,19 @@ if (!supabaseUrl || !supabaseAnonKey) {
   );
 }
 
-export const supabase = createClient(
-  supabaseUrl || "https://placeholder.supabase.co",
-  supabaseAnonKey || "placeholder-key"
-);
+const url = supabaseUrl || "https://placeholder.supabase.co";
+const anonKey = supabaseAnonKey || "placeholder-key";
+
+/** Client sesi publik (portal warga: Beranda, Daftar BPJS, Cek Status) */
+export const supabase = createClient(url, anonKey, {
+  auth: {
+    storageKey: "bpjs-public-auth",
+  },
+});
+
+/** Client sesi admin terpisah agar login admin & publik tidak saling memengaruhi */
+export const supabaseAdmin = createClient(url, anonKey, {
+  auth: {
+    storageKey: "bpjs-admin-auth",
+  },
+});
