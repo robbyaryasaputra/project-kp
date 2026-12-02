@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { supabaseAdmin as supabase } from "@/lib/supabaseClient";
+import { approveApplicant } from "@/lib/applicantApproval";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -619,6 +620,7 @@ export default function AdminDashboard({ isVerification = false }) {
   const [selectedApplicant, setSelectedApplicant] = useState(null);
   const [showReviewModal, setShowReviewModal] = useState(false);
   const [actionMode, setActionMode] = useState(null); // 'approve' | 'reject'
+  const [approverName, setApproverName] = useState("");
   const [cardNumber, setCardNumber] = useState("");
   const [rejectionReason, setRejectionReason] = useState("");
   const [processing, setProcessing] = useState(false);
@@ -673,6 +675,7 @@ export default function AdminDashboard({ isVerification = false }) {
     setSelectedApplicant(applicant);
     setShowReviewModal(true);
     setActionMode(null);
+    setApproverName("");
     setCardNumber("");
     setRejectionReason("");
   };
@@ -684,21 +687,29 @@ export default function AdminDashboard({ isVerification = false }) {
   };
 
   const handleApprove = async () => {
+    const finalApprover = approverName.trim();
+    if (!finalApprover) {
+      toast.error("Nama petugas yang ACC wajib diisi.");
+      return;
+    }
     setProcessing(true);
     try {
-      const updateData = {
-        status: "approved",
-      };
-      if (cardNumber.trim()) {
-        updateData.card_number = cardNumber.trim();
-      }
-      const { error } = await supabase
-        .from("applicants")
-        .update(updateData)
-        .eq("id", selectedApplicant.id);
+      const { missingApprovedByColumn } = await approveApplicant(
+        supabase,
+        selectedApplicant.id,
+        {
+          approvedBy: finalApprover,
+          cardNumber: cardNumber.trim() || undefined,
+        },
+      );
 
-      if (error) throw error;
-      toast.success(`Pendaftaran ${selectedApplicant.full_name} disetujui!`);
+      if (missingApprovedByColumn) {
+        toast.warning(
+          "Pendaftaran disetujui, namun kolom 'approved_by' belum ada di Supabase. Jalankan SQL add_approved_by.sql agar nama yang ACC muncul di PDF.",
+        );
+      } else {
+        toast.success(`Pendaftaran ${selectedApplicant.full_name} disetujui!`);
+      }
       closeReview();
       fetchApplicants();
     } catch (err) {
@@ -1229,6 +1240,19 @@ export default function AdminDashboard({ isVerification = false }) {
                       Konfirmasi Persetujuan Pendaftaran
                     </div>
                     <div className="space-y-1.5">
+                      <Label htmlFor="quick-approver-name" className="text-emerald-950 font-semibold text-xs">
+                        Nama Petugas yang ACC *
+                      </Label>
+                      <Input
+                        id="quick-approver-name"
+                        placeholder="Masukkan nama petugas yang menyetujui"
+                        value={approverName}
+                        onChange={(e) => setApproverName(e.target.value)}
+                        className="bg-white border-emerald-300 focus:border-emerald-500"
+                        autoFocus
+                      />
+                    </div>
+                    <div className="space-y-1.5">
                       <Label htmlFor="quick-card-number" className="text-emerald-950 font-semibold text-xs">
                         Nomor Kartu BPJS Kesehatan (Opsional)
                       </Label>
@@ -1238,7 +1262,6 @@ export default function AdminDashboard({ isVerification = false }) {
                         value={cardNumber}
                         onChange={(e) => setCardNumber(e.target.value)}
                         className="bg-white border-emerald-300 focus:border-emerald-500 font-mono"
-                        autoFocus
                       />
                       <p className="text-[11px] text-emerald-700">
                         Nomor kartu bersifat opsional dan dapat dikosongkan jika belum diterbitkan.

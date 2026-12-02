@@ -31,6 +31,7 @@ CREATE TABLE IF NOT EXISTS applicants (
   card_number TEXT,
   rejection_reason TEXT,
   notes TEXT,
+  approved_by TEXT,
   user_id UUID REFERENCES auth.users(id) ON DELETE SET NULL,
   created_at TIMESTAMPTZ DEFAULT now()
 );

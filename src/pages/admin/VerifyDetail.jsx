@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { supabaseAdmin as supabase } from "@/lib/supabaseClient";
+import { approveApplicant } from "@/lib/applicantApproval";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -138,6 +139,7 @@ export default function VerifyDetail() {
   const [showZoomModal, setShowZoomModal] = useState(false);
 
   const [statusNote, setStatusNote] = useState("Disetujui");
+  const [approverName, setApproverName] = useState("");
   const [rejectionReason, setRejectionReason] = useState("");
   const [processing, setProcessing] = useState(false);
 
@@ -156,6 +158,9 @@ export default function VerifyDetail() {
         if (data?.notes) {
           setStatusNote(data.notes);
         }
+        if (data?.approved_by) {
+          setApproverName(data.approved_by);
+        }
       } catch (err) {
         console.error(err);
         toast.error("Gagal memuat data pendaftar.");
@@ -170,19 +175,27 @@ export default function VerifyDetail() {
 
   const handleApprove = async (e) => {
     e.preventDefault();
+    const finalApprover = approverName.trim();
+    if (!finalApprover) {
+      toast.error("Nama petugas yang ACC wajib diisi.");
+      return;
+    }
     const finalNote = statusNote.trim() || "Disetujui";
     setProcessing(true);
     try {
-      const { error } = await supabase
-        .from("applicants")
-        .update({
-          status: "approved",
-          notes: finalNote,
-        })
-        .eq("id", applicant.id);
+      const { missingApprovedByColumn } = await approveApplicant(
+        supabase,
+        applicant.id,
+        { approvedBy: finalApprover, notes: finalNote },
+      );
 
-      if (error) throw error;
-      toast.success(`Pendaftaran ${applicant.full_name} disetujui!`);
+      if (missingApprovedByColumn) {
+        toast.warning(
+          "Pendaftaran disetujui, namun kolom 'approved_by' belum ada di Supabase. Jalankan SQL add_approved_by.sql agar nama yang ACC muncul di PDF.",
+        );
+      } else {
+        toast.success(`Pendaftaran ${applicant.full_name} disetujui!`);
+      }
       setShowApproveModal(false);
       navigate("/admin/dashboard");
     } catch (err) {
@@ -279,6 +292,14 @@ export default function VerifyDetail() {
       value: applicant.card_number,
       mono: true,
       highlightPrimary: true,
+    });
+  }
+
+  if (applicant.approved_by) {
+    personalRows.push({
+      label: "Di-ACC Oleh",
+      value: applicant.approved_by,
+      bold: true,
     });
   }
 
@@ -635,13 +656,27 @@ export default function VerifyDetail() {
 
           <form onSubmit={handleApprove} className="space-y-4 p-6 pt-2">
             <div className="space-y-1.5">
+              <Label htmlFor="approve-by">Nama Petugas yang ACC *</Label>
+              <Input
+                id="approve-by"
+                placeholder="Masukkan nama petugas yang menyetujui"
+                value={approverName}
+                onChange={(e) => setApproverName(e.target.value)}
+                required
+                autoFocus
+              />
+              <p className="text-xs text-neutral-500">
+                Nama ini akan dicetak pada bagian tanda tangan bukti pendaftaran PDF.
+              </p>
+            </div>
+
+            <div className="space-y-1.5">
               <Label htmlFor="approve-notes">Status / Keterangan *</Label>
               <Input
                 id="approve-notes"
                 placeholder="Contoh: Disetujui, Aktif, PBI APBD..."
                 value={statusNote}
                 onChange={(e) => setStatusNote(e.target.value)}
-                autoFocus
               />
               <div className="flex flex-wrap items-center gap-1.5 pt-1">
                 <span className="text-[11px] text-neutral-500">

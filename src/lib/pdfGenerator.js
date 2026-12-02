@@ -195,6 +195,16 @@ export function generateApprovalPDF(applicant, totalApplicants = 1) {
   doc.text("(                                  )", labelX, parY);
   doc.text("(                                  )", signRightX - 7, parY);
 
+  // Nama petugas yang ACC di bawah tanda tangan kanan
+  if (applicant.approved_by && applicant.approved_by.trim()) {
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(10);
+    doc.text(applicant.approved_by.trim(), signRightX + 12, parY + 6, {
+      align: "center",
+    });
+    doc.setFont("helvetica", "normal");
+  }
+
   // ── SIMPAN PDF ────────────────────────────────────────────────────────────
   doc.save(`Bukti_Pendaftaran_${applicant.registration_code}.pdf`);
 }

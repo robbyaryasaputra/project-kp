@@ -380,6 +380,9 @@ export default function StatusCheck() {
                       year: "numeric",
                     }),
                   ],
+                  ...(result.approved_by
+                    ? [["Di-ACC Oleh", result.approved_by]]
+                    : []),
                 ].map(([label, value], i) => (
                   <div key={i}>
                     <p className="text-neutral-400 text-xs mb-0.5">{label}</p>
