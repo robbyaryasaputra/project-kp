@@ -121,7 +121,7 @@ export default function AdminLayout() {
             </div>
             <div>
               <h1 className="text-sm font-bold text-white leading-tight">
-                BPJS Kesehatan
+                DINKES KOTA DUMAI
               </h1>
               <p className="text-[11px] text-neutral-400 leading-tight">
                 Panel Admin
@@ -149,8 +149,8 @@ export default function AdminLayout() {
                 to={link.to}
                 onClick={() => setSidebarOpen(false)}
                 className={`flex items-center justify-between px-3 py-2.5 rounded-lg text-sm font-medium transition-colors no-underline ${isActive
-                    ? "bg-neutral-800 text-white font-semibold"
-                    : "text-neutral-400 hover:text-white hover:bg-neutral-800/50"
+                  ? "bg-neutral-800 text-white font-semibold"
+                  : "text-neutral-400 hover:text-white hover:bg-neutral-800/50"
                   }`}
               >
                 <div className="flex items-center gap-3">
