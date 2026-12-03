@@ -535,10 +535,10 @@ export default function Register() {
                     </div>
                     <span
                       className={`shrink-0 text-xs font-medium px-2.5 py-0.5 rounded-full ${a.status === "approved"
-                          ? "bg-emerald-100 text-emerald-700"
-                          : a.status === "rejected"
-                            ? "bg-red-100 text-red-700"
-                            : "bg-amber-100 text-amber-700"
+                        ? "bg-emerald-100 text-emerald-700"
+                        : a.status === "rejected"
+                          ? "bg-red-100 text-red-700"
+                          : "bg-amber-100 text-amber-700"
                         }`}
                     >
                       {a.status === "approved"
@@ -785,10 +785,11 @@ export default function Register() {
               >
                 <option value="">Pilih Status</option>
                 {regType !== "add" && <option value="1">1 - Peserta (Kepala Keluarga)</option>}
+                <option value="1">1 - Peserta</option>
                 <option value="2">2 - Suami</option>
                 <option value="3">3 - Istri</option>
                 <option value="4">4 - Anak</option>
-                <option value="5">5 - Keluarga Lainnya</option>
+                <option value="5">5 - Family Lainnya</option>
               </Select>
               {errors.pisat_code && (
                 <p className="text-xs text-red-500">{errors.pisat_code}</p>

@@ -113,11 +113,34 @@ export default function StatusCheck() {
       return;
     }
     try {
-      // Fetch total applicants count for "Usulan" field
-      const { count } = await supabase
+      // Hitung jumlah orang yang mendaftar pada akun tersebut saja (bukan seluruh database)
+      let countQuery = supabase
         .from("applicants")
-        .select("*", { count: "exact", head: true });
-      generateApprovalPDF(result, count ?? 1);
+        .select("id", { count: "exact", head: true });
+
+      const safeEmail =
+        result.email && /^[^\s,()]+@[^\s,()]+$/.test(result.email)
+          ? result.email
+          : null;
+
+      if (result.user_id && safeEmail) {
+        countQuery = countQuery.or(
+          `user_id.eq.${result.user_id},and(user_id.is.null,email.eq.${safeEmail})`,
+        );
+      } else if (result.user_id) {
+        countQuery = countQuery.eq("user_id", result.user_id);
+      } else if (result.family_card_number) {
+        countQuery = countQuery.eq("family_card_number", result.family_card_number);
+      } else if (result.email) {
+        countQuery = countQuery.eq("email", result.email);
+      } else {
+        countQuery = countQuery.eq("id", result.id);
+      }
+
+      const { count, error } = await countQuery;
+      if (error) throw error;
+
+      generateApprovalPDF(result, Math.max(1, count ?? 1));
       toast.success("Bukti pendaftaran berhasil diunduh!");
     } catch (err) {
       console.error(err);

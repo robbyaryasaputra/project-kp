@@ -49,12 +49,13 @@ function fmtDate(isoStr) {
 
 /**
  * @param {Object} applicant
- * @param {number} totalApplicants
+ * @param {number} accountApplicantsCount - Jumlah pendaftar pada akun tersebut
  */
-export function generateApprovalPDF(applicant, totalApplicants = 1) {
+export function generateApprovalPDF(applicant, accountApplicantsCount = 1) {
   if (!applicant || applicant.status !== "approved") {
     return;
   }
+  const usulanCount = Math.max(1, Number(accountApplicantsCount) || 1);
   const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
 
   const pageW = 210;
@@ -107,11 +108,11 @@ export function generateApprovalPDF(applicant, totalApplicants = 1) {
   doc.text(":", colonX, y);
   doc.text(fmtDate(applicant.created_at), valX, y);
 
-  // Baris 3: Usulan
+  // Baris 3: Usulan (jumlah pendaftar di akun tersebut)
   y += rowGap;
   doc.text("Usulan", labelX, y);
   doc.text(":", colonX, y);
-  doc.text(`${totalApplicants} Orang (1..KK)`, valX, y);
+  doc.text(`${usulanCount} Orang (1..KK)`, valX, y);
 
   // Baris 4: Jenis
   y += rowGap;
