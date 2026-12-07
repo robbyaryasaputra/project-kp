@@ -95,7 +95,7 @@ export function generateApprovalPDF(applicant, accountApplicantsCount = 1) {
   doc.setFont("helvetica", "normal");
 
   // Baris 1: No. Buku Tamu | Hp
-  doc.text("No. Buku Tamu", labelX, y);
+  doc.text("No. Pendaftaran", labelX, y);
   doc.text(":", colonX, y);
   doc.text(applicant.registration_code || "-", valX, y);
 
@@ -114,11 +114,7 @@ export function generateApprovalPDF(applicant, accountApplicantsCount = 1) {
   doc.text(":", colonX, y);
   doc.text(`${usulanCount} Orang (1..KK)`, valX, y);
 
-  // Baris 4: Jenis
-  y += rowGap;
-  doc.text("Jenis", labelX, y);
-  doc.text(":", colonX, y);
-  doc.text("USBD", valX, y);
+
 
   // Garis pemisah horizontal tengah
   y += rowGap + 2;
@@ -198,7 +194,7 @@ export function generateApprovalPDF(applicant, accountApplicantsCount = 1) {
 
   // Nama petugas yang ACC di bawah tanda tangan kanan
   if (applicant.approved_by && applicant.approved_by.trim()) {
-    doc.setFont("helvetica", "bold");
+    doc.setFont("helvetica",);
     doc.setFontSize(10);
     doc.text(applicant.approved_by.trim(), signRightX + 12, parY + 6, {
       align: "center",
