@@ -29,6 +29,7 @@ import {
   Home,
   Check,
   ChevronDown,
+  Lock,
 } from "lucide-react";
 import { useNavigate, useLocation } from "react-router-dom";
 
@@ -61,6 +62,26 @@ function generateRegistrationCode() {
   return `BPJS-${ym}-${rand}`;
 }
 
+/** Build a query matching applicants belonging to the logged-in user. */
+function buildExistingApplicantsQuery(user, selectFields = "*") {
+  const query = supabase.from("applicants").select(selectFields);
+  if (user.id && user.email) {
+    return query.or(`user_id.eq.${user.id},email.eq.${user.email}`);
+  }
+  if (user.id) return query.eq("user_id", user.id);
+  if (user.email) return query.eq("email", user.email);
+  return query;
+}
+
+/** Pick the applicant record carrying a valid 16-digit family card number. */
+function getPrimaryApplicant(applicants) {
+  if (!applicants || applicants.length === 0) return null;
+  return (
+    applicants.find((a) => a.family_card_number?.length === 16) ||
+    applicants[0]
+  );
+}
+
 export default function Register() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -70,7 +91,6 @@ export default function Register() {
   const [regType, setRegType] = useState(null);
   const [existingApplicants, setExistingApplicants] = useState([]);
   const [loadingExisting, setLoadingExisting] = useState(Boolean(user));
-  const [allowEditKK, setAllowEditKK] = useState(false);
   const [prefilledKkUrl, setPrefilledKkUrl] = useState(null);
   const [showRegisteredKK, setShowRegisteredKK] = useState(false);
 
@@ -85,20 +105,22 @@ export default function Register() {
   const prefillFamilyCard = location.state?.prefillFamilyCard;
   const incomingMode = location.state?.mode; // "add_member"
 
+  const hasExisting = existingApplicants.length > 0;
+  const primaryApplicant = getPrimaryApplicant(existingApplicants);
+  const lockedKK =
+    primaryApplicant?.family_card_number?.length === 16
+      ? primaryApplicant.family_card_number
+      : incomingMode === "add_member" && prefillFamilyCard?.length === 16
+        ? prefillFamilyCard
+        : "";
+
   // On mount: load existing applicants for this user (by user_id OR email)
   useEffect(() => {
     if (!user) return;
     const fetchExisting = async () => {
       setLoadingExisting(true);
       try {
-        let query = supabase.from("applicants").select("*");
-        if (user.id && user.email) {
-          query = query.or(`user_id.eq.${user.id},email.eq.${user.email}`);
-        } else if (user.id) {
-          query = query.eq("user_id", user.id);
-        } else if (user.email) {
-          query = query.eq("email", user.email);
-        }
+        const query = buildExistingApplicantsQuery(user);
 
         const { data, error } = await query.order("created_at", { ascending: false });
 
@@ -224,8 +246,11 @@ export default function Register() {
   const validateStep1 = () => {
     const errs = {};
     if (!form.nik || form.nik.length !== 16) errs.nik = "NIK harus 16 digit";
-    if (!form.family_card_number || form.family_card_number.length !== 16)
+    if (!form.family_card_number || form.family_card_number.length !== 16) {
       errs.family_card_number = "No. KK harus 16 digit";
+    } else if (lockedKK && form.family_card_number !== lockedKK) {
+      errs.family_card_number = `Satu akun hanya untuk 1 No. KK (${lockedKK})`;
+    }
     if (!form.full_name.trim()) errs.full_name = "Nama wajib diisi";
     if (!form.pisat_code) errs.pisat_code = "PISAT wajib dipilih";
     if (!form.birth_place.trim()) errs.birth_place = "Tempat lahir wajib diisi";
@@ -286,6 +311,52 @@ export default function Register() {
     if (!validateStep3()) return;
     setLoading(true);
     try {
+      // Pastikan satu akun hanya bisa mendaftarkan 1 No. KK sebelum upload & insert
+      if (user) {
+        const { data: currentRows, error: checkError } =
+          await buildExistingApplicantsQuery(user)
+            .order("created_at", { ascending: false })
+            .limit(20);
+
+        if (checkError) throw checkError;
+
+        if (currentRows && currentRows.length > 0) {
+          const existingPrimary = getPrimaryApplicant(currentRows);
+          if (regType === "new") {
+            toast.error(
+              "Akun ini sudah memiliki No. KK terdaftar. Satu akun hanya dapat mendaftarkan 1 No. KK (gunakan menu Tambah Anggota Keluarga)."
+            );
+            setExistingApplicants(currentRows);
+            setRegType("add");
+            if (existingPrimary?.family_card_number) {
+              setForm((prev) => ({
+                ...prev,
+                family_card_number: existingPrimary.family_card_number,
+              }));
+            }
+            setLoading(false);
+            return;
+          }
+
+          if (
+            existingPrimary?.family_card_number &&
+            form.family_card_number !== existingPrimary.family_card_number
+          ) {
+            toast.error(
+              `Satu akun hanya untuk 1 No. KK. Gunakan No. KK ${existingPrimary.family_card_number}.`
+            );
+            setExistingApplicants(currentRows);
+            setForm((prev) => ({
+              ...prev,
+              family_card_number: existingPrimary.family_card_number,
+            }));
+            setStep(1);
+            setLoading(false);
+            return;
+          }
+        }
+      }
+
       // Upload dokumen yang diunggah
       const ktpPromise = files.ktp
         ? uploadFile(files.ktp, "ktp")
@@ -357,16 +428,22 @@ export default function Register() {
 
   /* ── Pilih Tipe Pendaftaran ── */
   const selectType = (type) => {
+    if (loadingExisting) return;
+    if (type === "new" && hasExisting) {
+      toast.error(
+        "Akun ini sudah terdaftar. Satu akun hanya dapat mendaftarkan 1 No. KK — silakan pilih Tambah Anggota Keluarga."
+      );
+      return;
+    }
+
     setRegType(type);
     setStep(1);
     setErrors({});
-    setAllowEditKK(false);
 
     if (type === "add") {
-      const prev =
-        existingApplicants.find((a) => a.family_card_number?.length === 16) ||
-        existingApplicants[0];
+      const prev = primaryApplicant;
       const targetKK =
+        lockedKK ||
         prefillFamilyCard ||
         prev?.family_card_number ||
         "";
@@ -463,10 +540,7 @@ export default function Register() {
      TAMPILAN PILIH JENIS PENDAFTARAN
   ════════════════════════════════════════════════════ */
   if (!regType) {
-    const hasExisting = existingApplicants.length > 0;
-    const primaryApplicant =
-      existingApplicants.find((a) => a.family_card_number?.length === 16) ||
-      existingApplicants[0];
+    const isNewKkDisabled = loadingExisting || hasExisting;
 
     return (
       <div className="max-w-2xl mx-auto px-4 sm:px-6 py-10 sm:py-16">
@@ -558,24 +632,47 @@ export default function Register() {
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
           <button
             type="button"
+            disabled={isNewKkDisabled}
             onClick={() => selectType("new")}
-            className="group text-left p-6 border-2 border-neutral-200 rounded-2xl hover:border-primary-400 hover:bg-primary-50/40 transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-primary-400"
+            className={`group text-left p-6 border-2 rounded-2xl transition-all duration-200 relative focus:outline-none ${hasExisting
+              ? "border-neutral-200 bg-neutral-100/80 opacity-75 cursor-not-allowed"
+              : loadingExisting
+                ? "border-neutral-200 opacity-60 cursor-wait"
+                : "border-neutral-200 hover:border-primary-400 hover:bg-primary-50/40 focus:ring-2 focus:ring-primary-400 cursor-pointer"
+              }`}
           >
-            <div className="w-12 h-12 rounded-xl bg-primary-100 flex items-center justify-center mb-4 group-hover:bg-primary-200 transition-colors">
-              <Home className="w-6 h-6 text-primary-600" />
+            {hasExisting && (
+              <span className="absolute top-4 right-4 inline-flex items-center gap-1 bg-neutral-200 text-neutral-700 text-[11px] font-semibold px-2.5 py-0.5 rounded-full">
+                <Lock className="w-3 h-3" />
+                Sudah Terdaftar
+              </span>
+            )}
+            <div
+              className={`w-12 h-12 rounded-xl flex items-center justify-center mb-4 transition-colors ${hasExisting
+                ? "bg-neutral-200 text-neutral-500"
+                : "bg-primary-100 group-hover:bg-primary-200"
+                }`}
+            >
+              <Home className={`w-6 h-6 ${hasExisting ? "text-neutral-500" : "text-primary-600"}`} />
             </div>
-            <h3 className="font-bold text-neutral-900 mb-1">
+            <h3 className={`font-bold mb-1 ${hasExisting ? "text-neutral-600" : "text-neutral-900"}`}>
               Kepala Keluarga / KK Baru
             </h3>
             <p className="text-sm text-neutral-500 leading-relaxed">
-              Pendaftaran dengan nomor Kartu Keluarga baru. Isi data lengkap dari awal.
+              {hasExisting
+                ? `Akun ini sudah terdaftar untuk KK (${primaryApplicant?.family_card_number || "-"}). Satu akun hanya dapat mendaftarkan 1 No. KK.`
+                : "Pendaftaran dengan nomor Kartu Keluarga baru. Isi data lengkap dari awal."}
             </p>
           </button>
 
           <button
             type="button"
+            disabled={loadingExisting}
             onClick={() => selectType("add")}
-            className="group text-left p-6 border-2 border-emerald-300 bg-emerald-50/30 rounded-2xl hover:border-emerald-500 hover:bg-emerald-50/70 transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-emerald-400 relative"
+            className={`group text-left p-6 border-2 border-emerald-300 bg-emerald-50/30 rounded-2xl transition-all duration-200 focus:outline-none relative ${loadingExisting
+              ? "opacity-60 cursor-wait"
+              : "hover:border-emerald-500 hover:bg-emerald-50/70 focus:ring-2 focus:ring-emerald-400 cursor-pointer"
+              }`}
           >
             {hasExisting && (
               <span className="absolute top-4 right-4 bg-emerald-600 text-white text-[11px] font-semibold px-2 py-0.5 rounded-full">
@@ -602,8 +699,7 @@ export default function Register() {
   /* ════════════════════════════════════════════════════
      FORMULIR PENDAFTARAN MULTI-STEP
   ════════════════════════════════════════════════════ */
-  const isKkFilled16 = form.family_card_number && form.family_card_number.length === 16;
-  const isKkLocked = regType === "add" && isKkFilled16 && !allowEditKK;
+  const isKkLocked = Boolean(lockedKK);
 
   return (
     <div className="max-w-3xl mx-auto px-4 sm:px-6 py-8 sm:py-12">
@@ -707,18 +803,15 @@ export default function Register() {
 
               {/* No KK */}
               <div className="space-y-2">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2">
                   <Label htmlFor="family_card_number">
                     No. Kartu Keluarga (16 Digit) *
                   </Label>
-                  {regType === "add" && isKkFilled16 && (
-                    <button
-                      type="button"
-                      onClick={() => setAllowEditKK(!allowEditKK)}
-                      className="text-xs text-primary-600 hover:text-primary-800 font-medium cursor-pointer"
-                    >
-                      {allowEditKK ? "Kunci No. KK" : "Ubah No. KK"}
-                    </button>
+                  {isKkLocked && (
+                    <span className="inline-flex items-center gap-1 text-xs text-emerald-700 font-medium">
+                      <Lock className="w-3 h-3 shrink-0" />
+                      Terkunci (1 Akun 1 KK)
+                    </span>
                   )}
                 </div>
                 <Input
@@ -728,25 +821,21 @@ export default function Register() {
                   maxLength={16}
                   value={form.family_card_number}
                   onChange={(e) => {
+                    if (isKkLocked) return;
                     const val = e.target.value.replace(/\D/g, "");
                     setForm((p) => ({ ...p, family_card_number: val }));
                     if (errors.family_card_number) {
                       setErrors((p) => ({ ...p, family_card_number: null }));
                     }
                   }}
-                  className={`${errors.family_card_number ? "border-red-400" : ""} ${isKkLocked ? "bg-emerald-50/50 text-emerald-900 border-emerald-300 font-medium" : ""
+                  className={`${errors.family_card_number ? "border-red-400" : ""} ${isKkLocked ? "bg-emerald-50/50 text-emerald-900 border-emerald-300 font-medium cursor-not-allowed" : ""
                     }`}
                   readOnly={isKkLocked}
                 />
                 {isKkLocked && (
                   <p className="text-xs text-emerald-600 flex items-center gap-1 font-medium">
                     <Check className="w-3.5 h-3.5 shrink-0" />
-                    Nomor KK diisi otomatis dari data keluarga sebelumnya
-                  </p>
-                )}
-                {regType === "add" && allowEditKK && (
-                  <p className="text-xs text-amber-600">
-                    Mode ubah aktif: masukkan 16 digit No. KK jika ingin mengganti.
+                    Nomor KK dikunci otomatis ({lockedKK}). Satu akun hanya untuk 1 No. KK.
                   </p>
                 )}
                 {errors.family_card_number && (
