@@ -156,7 +156,7 @@ export function exportToExcel(data, options = {}) {
     { header: "PISAT", get: (i) => up(i.pisat_code) },
     { header: "TEMPAT LAHIR", get: (i) => up(i.birth_place) },
     { header: "TGL LAHIR", get: (i) => i.birth_date },
-    { header: "JENIS KELAMIN", get: (i) => i.gender === 1 ? "LAKI-LAKI" : "PEREMPUAN" },
+    { header: "JENIS KELAMIN", get: (i) => getGenderCode(i.gender) },
     { header: "STATUS KAWIN", get: (i) => up(getMaritalStatusLabel(i.marital_status)) },
     { header: "ALAMAT TEMPAT TINGGAL", get: (i) => up(i.address) },
     { header: "RT", get: (i) => i.rt },
@@ -299,6 +299,23 @@ export function exportToExcel(data, options = {}) {
     });
   XLSXStyle.writeFile(workbook, outputFileName);
   return outputFileName;
+}
+
+function getGenderCode(gender) {
+  if (gender === 1 || gender === "1") return 1;
+  if (gender === 2 || gender === "2") return 2;
+  if (typeof gender === "string") {
+    const normalized = gender.trim().toUpperCase();
+    if (
+      normalized === "LAKI-LAKI" ||
+      normalized === "LAKI LAKI" ||
+      normalized === "L"
+    ) {
+      return 1;
+    }
+    if (normalized === "PEREMPUAN" || normalized === "P") return 2;
+  }
+  return "";
 }
 
 function getMaritalStatusLabel(code) {
