@@ -93,10 +93,10 @@ export default function PublicLayout() {
               </div>
               <div className="flex flex-col">
                 <span className="text-sm font-bold leading-tight tracking-tight text-white transition-colors group-hover:text-emerald-200 sm:text-base">
-                  DINKES KOTA DUMAI
+                  PRISMA
                 </span>
                 <p className="mt-0.5 hidden text-[10px] leading-tight text-white/60 sm:block">
-                  APBD Kota Dumai
+                  Dinas Kesehatan Kota Dumai
                 </p>
               </div>
             </Link>
@@ -294,11 +294,11 @@ export default function PublicLayout() {
                   className="h-10 w-10 rounded-full border border-white/20 bg-white p-0.5"
                 />
                 <span className="text-sm font-bold text-white">
-                  Dinas Kesehatan Kota Dumai
+                  PRISMA
                 </span>
               </Link>
               <p className="mt-4 max-w-md text-xs leading-5 text-white/60">
-                Portal pendaftaran dan pemantauan layanan BPJS Kesehatan
+                PRISMA — Portal pendaftaran dan pemantauan layanan BPJS Kesehatan
                 Pemerintah Kota Dumai.
               </p>
             </div>
@@ -340,7 +340,7 @@ export default function PublicLayout() {
 
           <div className="mt-8 flex flex-col gap-2 border-t border-white/10 pt-5 text-[11px] text-white/45 sm:flex-row sm:items-center sm:justify-between">
             <span>© 2026 Dinas Kesehatan Kota Dumai</span>
-            <span>Layanan Pendaftaran BPJS Pemerintah Kota Dumai</span>
+            <span>PRISMA</span>
           </div>
         </div>
       </footer>

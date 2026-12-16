@@ -148,8 +148,8 @@ export default function AdminLogin() {
                 />
               </div>
               <div>
-                <p className="text-sm font-bold tracking-wide">DINKES KOTA DUMAI</p>
-                <p className="text-xs text-white/75">Layanan BPJS Kesehatan</p>
+                <p className="text-sm font-bold tracking-wide">PRISMA</p>
+                <p className="text-xs text-white/75">Dinas Kesehatan Kota Dumai</p>
               </div>
             </div>
 
@@ -302,7 +302,7 @@ export default function AdminLogin() {
         </div>
 
         <p className="mt-5 text-center text-xs text-white/60">
-          © 2026 Dinas Kesehatan Kota Dumai · Layanan Pendaftaran BPJS Pemerintah Kota Dumai
+          © 2026 PRISMA · Dinas Kesehatan Kota Dumai
         </p>
       </div>
     </main>

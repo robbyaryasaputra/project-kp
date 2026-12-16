@@ -121,7 +121,7 @@ export default function AdminLayout() {
             </div>
             <div>
               <h1 className="text-sm font-bold text-white leading-tight">
-                DINKES KOTA DUMAI
+                PRISMA
               </h1>
               <p className="text-[11px] text-neutral-400 leading-tight">
                 Panel Admin

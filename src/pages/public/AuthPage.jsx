@@ -230,8 +230,8 @@ export default function AuthPage() {
                 />
               </div>
               <div>
-                <p className="text-sm font-bold tracking-wide text-white">DINKES KOTA DUMAI</p>
-                <p className="text-xs text-white/75">Layanan Kota Dumai</p>
+                <p className="text-sm font-bold tracking-wide text-white">PRISMA</p>
+                <p className="text-xs text-white/75">Dinas Kesehatan Kota Dumai</p>
               </div>
             </div>
 
@@ -273,7 +273,7 @@ export default function AuthPage() {
           <section className="flex min-w-0 flex-col justify-center bg-white px-6 py-8 sm:px-10 sm:py-10 lg:px-14 lg:py-12">
             <div className="mb-7">
               <p className="mb-2 text-xs font-bold uppercase tracking-[0.16em] text-primary-600">
-                Portal pendaftaran
+                Portal Pendaftaran PRISMA
               </p>
               <h2 className="text-3xl font-semibold tracking-[-0.04em] text-neutral-900 sm:text-4xl">
                 {tab === "login" ? "Selamat datang." : "Buat akun Anda."}
