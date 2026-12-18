@@ -153,11 +153,19 @@ export function exportToExcel(data, options = {}) {
     { header: "NIK", get: (i) => i.nik ? String(i.nik) : "" },
     { header: "JUMLAH DIGIT NIK", get: (i) => i.nik ? String(i.nik).length : 0 },
     { header: "NAMA LENGKAP", get: (i) => up(i.full_name) },
-    { header: "PISAT", get: (i) => up(i.pisat_code) },
+    {
+      header: "PISAT",
+      subHeader: "1 = Peserta\n2 = Suami\n3 = Istri\n4 = Anak\n5 = Lainnya",
+      get: (i) => up(i.pisat_code),
+    },
     { header: "TEMPAT LAHIR", get: (i) => up(i.birth_place) },
     { header: "TGL LAHIR", get: (i) => i.birth_date },
-    { header: "JENIS KELAMIN", get: (i) => getGenderCode(i.gender) },
-    { header: "STATUS KAWIN", get: (i) => getMaritalStatusCode(i.marital_status) },
+    { header: "JENIS KELAMIN", subHeader: "1=L\n2=P", get: (i) => getGenderCode(i.gender) },
+    {
+      header: "STATUS KAWIN",
+      subHeader: "0=TD\n1=B\n2=K\n3=C",
+      get: (i) => getMaritalStatusCode(i.marital_status),
+    },
     { header: "ALAMAT TEMPAT TINGGAL", get: (i) => up(i.address) },
     { header: "RT", get: (i) => i.rt },
     { header: "RW", get: (i) => i.rw },
@@ -188,6 +196,19 @@ export function exportToExcel(data, options = {}) {
     },
   };
 
+  // Sub-header legend style: soft blue-gray fill + bold + center aligned + wrapped
+  const subHeaderStyle = {
+    font: { bold: true, name: "Arial", sz: 9 },
+    fill: { fgColor: { rgb: "D9E1F2" }, patternType: "solid" },
+    alignment: { horizontal: "center", vertical: "center", wrapText: true },
+    border: {
+      top: { style: "thin", color: { rgb: "000000" } },
+      bottom: { style: "thin", color: { rgb: "000000" } },
+      left: { style: "thin", color: { rgb: "000000" } },
+      right: { style: "thin", color: { rgb: "000000" } },
+    },
+  };
+
   // Data cell style: thin border
   const dataStyle = {
     font: { name: "Arial", sz: 10 },
@@ -207,18 +228,21 @@ export function exportToExcel(data, options = {}) {
     const nCols = columns.length;
     const nRows = rows.length;
 
-    // Header row
+    // Header row (row 0) & code legend row (row 1)
     columns.forEach((col, c) => {
       ws[XLSXStyle.utils.encode_cell({ r: 0, c })] = {
         v: col.header, t: "s", s: headerStyle,
       };
+      ws[XLSXStyle.utils.encode_cell({ r: 1, c })] = {
+        v: col.subHeader || "", t: "s", s: subHeaderStyle,
+      };
     });
 
-    // Data rows
+    // Data rows start at row 2 below header + legend rows
     rows.forEach((item, r) => {
       columns.forEach((col, c) => {
         const val = col.get(item);
-        ws[XLSXStyle.utils.encode_cell({ r: r + 1, c })] = {
+        ws[XLSXStyle.utils.encode_cell({ r: r + 2, c })] = {
           v: val ?? "",
           t: typeof val === "number" ? "n" : "s",
           s: dataStyle,
@@ -228,19 +252,23 @@ export function exportToExcel(data, options = {}) {
 
     ws["!ref"] = XLSXStyle.utils.encode_range({
       s: { r: 0, c: 0 },
-      e: { r: nRows, c: nCols - 1 },
+      e: { r: nRows + 1, c: nCols - 1 },
     });
 
-    // Auto-fit column widths based on this subset
+    // Auto-fit column widths based on header, legend lines, and row values
     ws["!cols"] = columns.map((col) => {
+      const subHeaderLines = col.subHeader
+        ? col.subHeader.split("\n").map((line) => line.length)
+        : [0];
       const maxLen = Math.max(
         col.header.length,
+        ...subHeaderLines,
         ...(rows.length ? rows.map((item) => String(col.get(item) ?? "").length) : [0])
       );
       return { wch: Math.min(maxLen + 2, 42) };
     });
 
-    ws["!rows"] = [{ hpt: 28 }];
+    ws["!rows"] = [{ hpt: 28 }, { hpt: 78 }];
     return ws;
   };
 
