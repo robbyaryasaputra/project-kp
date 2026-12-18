@@ -258,6 +258,12 @@ export default function Register() {
     if (!form.gender) errs.gender = "Jenis kelamin wajib dipilih";
     if (!form.marital_status && form.marital_status !== "0")
       errs.marital_status = "Status kawin wajib dipilih";
+    const phoneDigits = form.phone_number.replace(/\D/g, "");
+    if (!phoneDigits) {
+      errs.phone_number = "No. telepon wajib diisi";
+    } else if (phoneDigits.length < 12) {
+      errs.phone_number = "No. telepon minimal 12 digit";
+    }
     setErrors(errs);
     return Object.keys(errs).length === 0;
   };
@@ -782,7 +788,7 @@ export default function Register() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
               {/* NIK */}
               <div className="space-y-2">
-                <Label htmlFor="nik">NIK (16 Digit) *</Label>
+                <Label htmlFor="nik">NIK</Label>
                 <Input
                   id="nik"
                   name="nik"
@@ -805,7 +811,7 @@ export default function Register() {
               <div className="space-y-2">
                 <div className="flex items-center justify-between gap-2">
                   <Label htmlFor="family_card_number">
-                    No. Kartu Keluarga (16 Digit) *
+                    No. Kartu Keluarga
                   </Label>
                   {isKkLocked && (
                     <span className="inline-flex items-center gap-1 text-xs text-emerald-700 font-medium">
@@ -835,7 +841,7 @@ export default function Register() {
                 {isKkLocked && (
                   <p className="text-xs text-emerald-600 flex items-center gap-1 font-medium">
                     <Check className="w-3.5 h-3.5 shrink-0" />
-                    Nomor KK dikunci otomatis ({lockedKK}). Satu akun hanya untuk 1 No. KK.
+                    Nomor KK dikunci otomatis ({lockedKK}).
                   </p>
                 )}
                 {errors.family_card_number && (
@@ -848,7 +854,7 @@ export default function Register() {
 
             {/* Nama Lengkap */}
             <div className="space-y-2">
-              <Label htmlFor="full_name">Nama Lengkap *</Label>
+              <Label htmlFor="full_name">Nama Lengkap</Label>
               <Input
                 id="full_name"
                 name="full_name"
@@ -888,7 +894,7 @@ export default function Register() {
             {/* Tempat & Tgl Lahir */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
               <div className="space-y-2">
-                <Label htmlFor="birth_place">Tempat Lahir *</Label>
+                <Label htmlFor="birth_place">Tempat Lahir</Label>
                 <Input
                   id="birth_place"
                   name="birth_place"
@@ -902,7 +908,7 @@ export default function Register() {
                 )}
               </div>
               <div className="space-y-2">
-                <Label htmlFor="birth_date">Tanggal Lahir *</Label>
+                <Label htmlFor="birth_date">Tanggal Lahir</Label>
                 <Input
                   id="birth_date"
                   name="birth_date"
@@ -920,7 +926,7 @@ export default function Register() {
             {/* Jenis Kelamin & Status Kawin */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
               <div className="space-y-2">
-                <Label htmlFor="gender">Jenis Kelamin *</Label>
+                <Label htmlFor="gender">Jenis Kelamin</Label>
                 <Select
                   id="gender"
                   name="gender"
@@ -937,7 +943,7 @@ export default function Register() {
                 )}
               </div>
               <div className="space-y-2">
-                <Label htmlFor="marital_status">Status Perkawinan *</Label>
+                <Label htmlFor="marital_status">Status Perkawinan</Label>
                 <Select
                   id="marital_status"
                   name="marital_status"
@@ -967,10 +973,22 @@ export default function Register() {
                 <Input
                   id="phone_number"
                   name="phone_number"
+                  type="tel"
+                  inputMode="numeric"
                   placeholder="08xxxxxxxxxx"
                   value={form.phone_number}
-                  onChange={handleChange}
+                  onChange={(e) => {
+                    const val = e.target.value.replace(/\D/g, "");
+                    setForm((p) => ({ ...p, phone_number: val }));
+                    if (errors.phone_number) {
+                      setErrors((p) => ({ ...p, phone_number: null }));
+                    }
+                  }}
+                  className={errors.phone_number ? "border-red-400" : ""}
                 />
+                {errors.phone_number && (
+                  <p className="text-xs text-red-500">{errors.phone_number}</p>
+                )}
               </div>
               <div className="space-y-2">
                 <Label htmlFor="email">Email</Label>
