@@ -157,7 +157,7 @@ export function exportToExcel(data, options = {}) {
     { header: "TEMPAT LAHIR", get: (i) => up(i.birth_place) },
     { header: "TGL LAHIR", get: (i) => i.birth_date },
     { header: "JENIS KELAMIN", get: (i) => getGenderCode(i.gender) },
-    { header: "STATUS KAWIN", get: (i) => up(getMaritalStatusLabel(i.marital_status)) },
+    { header: "STATUS KAWIN", get: (i) => getMaritalStatusCode(i.marital_status) },
     { header: "ALAMAT TEMPAT TINGGAL", get: (i) => up(i.address) },
     { header: "RT", get: (i) => i.rt },
     { header: "RW", get: (i) => i.rw },
@@ -318,14 +318,41 @@ function getGenderCode(gender) {
   return "";
 }
 
-function getMaritalStatusLabel(code) {
-  const labels = {
-    0: "TIDAK DIKETAHUI",
-    1: "BELUM KAWIN",
-    2: "KAWIN TERCATAT",
-    3: "KAWIN BELUM TERCATAT",
-    4: "CERAI HIDUP",
-    5: "CERAI MATI",
-  };
-  return labels[code] || "TIDAK DIKETAHUI";
+/**
+ * Map applicant marital_status to Excel export numeric code:
+ * 1 = belum kawin, 2 = sudah kawin, 3 = cerai, 0 = tidak ada.
+ * @param {number|string|null|undefined} status
+ * @returns {number}
+ */
+function getMaritalStatusCode(status) {
+  const numeric = typeof status === "string" && /^\d+$/.test(status.trim())
+    ? parseInt(status.trim(), 10)
+    : status;
+
+  if (numeric === 1) return 1;
+  if (numeric === 2 || numeric === 3) return 2;
+  if (numeric === 4 || numeric === 5) return 3;
+  if (numeric === 0 || status === null || status === undefined) return 0;
+
+  if (typeof status === "string") {
+    const normalized = status.trim().toUpperCase();
+    if (normalized === "BELUM KAWIN") return 1;
+    if (
+      normalized === "KAWIN TERCATAT" ||
+      normalized === "KAWIN BELUM TERCATAT" ||
+      normalized === "SUDAH KAWIN" ||
+      normalized === "KAWIN"
+    ) {
+      return 2;
+    }
+    if (
+      normalized === "CERAI HIDUP" ||
+      normalized === "CERAI MATI" ||
+      normalized === "CERAI"
+    ) {
+      return 3;
+    }
+  }
+
+  return 0;
 }
